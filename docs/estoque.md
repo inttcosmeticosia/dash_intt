@@ -52,6 +52,12 @@ Falta de média é diferente de média zero. Falta de prazo, segurança, víncul
 
 A carga inicial é opcional. Em ambientes autorizados, gere o arquivo privado `src/data/estoque-inicial.json` antes de executar o servidor. O arquivo é ignorado pelo Git e servido somente após autenticação. Em uma instalação sem o arquivo, use **Importar dados** ou restaure um backup. Edições são salvas em `localStorage` por usuário autenticado. Exportar backup permite levar a base a outro computador.
 
+Na Vercel, conecte um armazenamento Blob **privado** ao projeto e envie o
+JSON para esse armazenamento. Configure `ESTOQUE_BLOB_URL` com a URL
+privada do arquivo no ambiente de produção. A aplicação lê a base pelo
+servidor após o login, usando as credenciais fornecidas pelo projeto Vercel.
+Mantenha o JSON e o token de armazenamento fora do GitHub.
+
 **Ainda não há armazenamento compartilhado no Supabase, sincronização entre computadores, integração automática com ERP, histórico diário de snapshots ou permissões por módulo.** A interface explicita esse escopo. Para uso operacional por uma equipe, a próxima etapa precisa de persistência no servidor, controle de concorrência, RLS e definição de acesso por usuário. Nenhuma migração foi aplicada a produção.
 
 Arquivos novos aceitos: CSV UTF-8 ou Windows-1252 e XLSX, até 15 MB. O importador entende os dois relatórios CSV enviados, as abas do XLSX e o modelo padronizado. PDFs foram processados na preparação da carga inicial; a tela não faz OCR ou importação recorrente de PDFs. Linhas inválidas e registros conflitantes impedem aplicar parcialmente um arquivo. IDs de ERP novos não sobrescrevem registros de outro ERP com o mesmo auxiliar. Na aba INSUMOS, parâmetros repetidos usam o maior prazo e o maior mínimo com aviso na prévia.
