@@ -13,10 +13,10 @@ export function KpiCard({ label, value, subtitle, trend, className }: KpiCardPro
   const trendDown = trend != null && trend < 0;
 
   return (
-    <div className={cn('rounded-xl border border-zinc-200 bg-white p-5 shadow-sm', className)}>
-      <p className="text-sm font-medium text-zinc-500">{label}</p>
-      <p className="mt-2 text-2xl font-semibold tracking-tight text-zinc-900">{value}</p>
-      <div className="mt-1 flex items-center gap-2">
+    <div className={cn('surface metric-card', className)}>
+      <p className="metric-label">{label}</p>
+      <p className={cn('metric-value break-words text-zinc-900', value.length > 18 && 'metric-value--text')}>{value}</p>
+      <div className="metric-detail flex flex-wrap items-center gap-2">
         {trend != null && (
           <span
             className={cn(

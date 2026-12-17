@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Posição e composições internas do estoque
+/src/data/estoque-inicial.json

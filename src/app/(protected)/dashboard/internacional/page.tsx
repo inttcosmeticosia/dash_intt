@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingState } from '@/components/ui/PageState';
+
 import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { DataTable } from '@/components/charts';
@@ -51,7 +53,7 @@ export default function InternacionalPage() {
   }, [conversas, busca, pais]);
 
   if (erro) return <div className="text-red-500">{erro}</div>;
-  if (!relatorio) return <div className="text-zinc-400">Carregando...</div>;
+  if (!relatorio) return <LoadingState />;
 
   const porPais = (relatorio.por_pais ?? []).map((p) => ({ nome: p.pais, total: Number(p.total) }));
   const comRepresentante = conversas.filter((c) => c.representante).length;
@@ -77,37 +79,38 @@ export default function InternacionalPage() {
 
   return (
     <div className="space-y-5">
-      <PaginaIntro>
-        Conversas de clientes <b>fora do Brasil</b> (identificados pelo código do país no telefone). Paraguai vai para o
-        atendimento comercial; os demais países são passados para o atendimento humano orientar.
-      </PaginaIntro>
-
       <StatStrip
         itens={[
           { label: 'Atendimentos internacionais', valor: Number(relatorio.total ?? 0), tom: 'marca' },
           { label: 'Países', valor: porPais.length },
-          { label: 'Top país', valor: porPais[0]?.nome ?? '—', detalhe: porPais[0] ? `${porPais[0].total} atendimentos` : undefined },
+          { label: 'País com mais conversas', valor: porPais[0]?.nome ?? '—', detalhe: porPais[0] ? `${porPais[0].total} atendimentos` : undefined },
           { label: 'Encaminhados', valor: comRepresentante, detalhe: `de ${conversas.length}` },
         ]}
       />
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-        <Painel titulo="Por país" descricao="Clique num país para filtrar.">
+      <PaginaIntro>
+        O código do país no telefone identifica as conversas internacionais. O Paraguai é encaminhado para o comercial e os demais países para o atendimento humano.
+      </PaginaIntro>
+
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(15rem,0.85fr)_minmax(0,2fr)]">
+        <Painel titulo="Atendimentos por país" descricao="Selecione um país para filtrar as conversas.">
           <RankingLista itens={porPais} limite={12} onSelecionar={setPais} selecionado={pais} />
         </Painel>
 
         <Painel
           semPadding
-          titulo={`Conversas (${filtradas.length}${filtradas.length !== conversas.length ? ` de ${conversas.length}` : ''})`}
+          titulo="Conversas internacionais"
+          descricao={`${filtradas.length} de ${conversas.length} conversas do período`}
           acoes={<BotaoCsv onClick={exportar} />}
         >
-          <div className="flex flex-wrap items-center gap-2 border-b border-zinc-100 p-3">
+          <div className="report-toolbar">
             <CampoBusca valor={busca} onChange={setBusca} placeholder="Cliente, telefone, país ou resumo" />
             {pais && (
               <button
                 type="button"
                 onClick={() => setPais('')}
-                className="flex items-center gap-1 rounded-lg bg-brand-50 px-2.5 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-100"
+                aria-label={`Limpar filtro de país ${pais}`}
+                className="report-filter-chip"
               >
                 {pais} <X className="h-3.5 w-3.5" />
               </button>

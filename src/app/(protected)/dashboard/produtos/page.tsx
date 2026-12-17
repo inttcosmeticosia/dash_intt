@@ -1,9 +1,13 @@
 'use client';
 
+import { LoadingState } from '@/components/ui/PageState';
+
 import { useCallback, useEffect, useState } from 'react';
-import { Download, Plus, Trash2, Tag } from 'lucide-react';
-import { KpiCardNumber, KpiCard } from '@/components/KpiCard';
-import { BarChartCard, DataTable, SERIES } from '@/components/charts';
+import { Plus, Trash2, Tag } from 'lucide-react';
+import { DataTable } from '@/components/charts';
+import { BotaoCsv, Painel } from '@/components/ui/Painel';
+import { RankingLista } from '@/components/ui/RankingLista';
+import { StatStrip } from '@/components/ui/StatStrip';
 import { useFilters } from '@/contexts/FilterContext';
 import { downloadCsv, formatNumber } from '@/lib/utils';
 import {
@@ -100,12 +104,12 @@ export default function ProdutosPage() {
   }
 
   if (erro) return <div className="text-red-500">{erro}</div>;
-  if (!produtos) return <div className="text-zinc-400">Carregando...</div>;
+  if (!produtos) return <LoadingState />;
 
   const lista = produtos;
   const especificos = lista.filter((p) => !p.eh_categoria);
   const top = lista[0];
-  const ranking = lista.slice(0, 15).map((p) => ({ produto: p.produto, conversas: Number(p.conversas) }));
+  const ranking = lista.map((p) => ({ nome: p.produto, total: Number(p.conversas) }));
 
   function exportar() {
     downloadCsv(
@@ -123,69 +127,45 @@ export default function ProdutosPage() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCardNumber label="Produtos/Termos Citados" value={lista.length} />
-        <KpiCardNumber label="Produtos Específicos" value={especificos.length} />
-        <KpiCardNumber
-          label="Conversas com Menção"
-          value={resumo?.conversas_distintas ?? 0}
-          subtitle="conversas distintas"
-        />
-        <KpiCard
-          label="Mais Citado"
-          value={top?.produto ?? '—'}
-          subtitle={top ? `${formatNumber(Number(top.conversas))} conversas` : undefined}
-        />
-      </div>
+      <StatStrip itens={[
+        { label: 'Produtos e termos citados', valor: formatNumber(lista.length) },
+        { label: 'Produtos específicos', valor: formatNumber(especificos.length) },
+        { label: 'Conversas com menções', valor: formatNumber(resumo?.conversas_distintas ?? 0), detalhe: 'Conversas distintas' },
+        { label: 'Mais citado', valor: top?.produto ?? '—', detalhe: top ? `${formatNumber(Number(top.conversas))} conversas` : undefined },
+      ]} />
 
-      <div className="flex items-center justify-end">
-        <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-600">
-          <input
-            type="checkbox"
-            checked={incluirCategorias}
-            onChange={(e) => setIncluirCategorias(e.target.checked)}
-            className="h-4 w-4 rounded border-zinc-300 text-brand-600 focus:ring-brand-500"
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(15rem,0.85fr)_minmax(0,2fr)]">
+        <Painel titulo="Produtos e termos com mais menções" descricao="O ranking conta em quantas conversas cada termo apareceu.">
+          <RankingLista itens={ranking} limite={15} />
+        </Painel>
+        <Painel semPadding titulo="Produtos e termos no período" descricao={`${formatNumber(lista.length)} resultados`} acoes={<BotaoCsv onClick={exportar} />}>
+          <div className="report-toolbar">
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-zinc-700">
+              <input type="checkbox" checked={incluirCategorias} onChange={(e) => setIncluirCategorias(e.target.checked)} className="size-4" />
+              Incluir termos genéricos
+            </label>
+          </div>
+          <DataTable
+            bare
+            title="Produtos e termos no período"
+            pageSize={20}
+            columns={[
+              { key: 'produto', label: 'Produto' },
+              { key: 'conversas', label: 'Conversas', format: (v) => formatNumber(Number(v)) },
+              { key: 'em_mensagens', label: 'Nas mensagens', format: (v) => formatNumber(Number(v)) },
+              { key: 'em_resumos', label: 'Nos resumos', format: (v) => formatNumber(Number(v)) },
+              {
+                key: 'eh_categoria',
+                label: 'Tipo',
+                format: (v) => (v ? 'Categoria' : 'Específico'),
+              },
+            ]}
+            rows={lista as unknown as Record<string, unknown>[]}
           />
-          Incluir termos genéricos (lubrificante, vibrador, etc.)
-        </label>
+        </Painel>
       </div>
 
-      <BarChartCard
-        title="Ranking de Produtos Citados"
-        data={ranking}
-        xKey="produto"
-        bars={[{ key: 'conversas', color: SERIES.extra, name: 'Conversas' }]}
-        layout="horizontal"
-        yWidth={150}
-      />
-
-      <DataTable
-        title={`Produtos e Termos Citados (${lista.length})`}
-        pageSize={20}
-        actions={
-          <button
-            onClick={exportar}
-            className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Exportar CSV
-          </button>
-        }
-        columns={[
-          { key: 'produto', label: 'Produto' },
-          { key: 'conversas', label: 'Conversas', format: (v) => formatNumber(Number(v)) },
-          { key: 'em_mensagens', label: 'Nas Mensagens', format: (v) => formatNumber(Number(v)) },
-          { key: 'em_resumos', label: 'Nos Resumos', format: (v) => formatNumber(Number(v)) },
-          {
-            key: 'eh_categoria',
-            label: 'Tipo',
-            format: (v) => (v ? 'Categoria' : 'Específico'),
-          },
-        ]}
-        rows={lista as unknown as Record<string, unknown>[]}
-      />
-
-      <section className="rounded-2xl border border-zinc-200 bg-white p-5">
+      <section className="surface p-5 sm:p-6">
         <div className="mb-1 flex items-center gap-2">
           <Tag className="h-4 w-4 text-brand-600" />
           <h3 className="text-sm font-semibold text-zinc-800">Termos personalizados monitorados</h3>
@@ -208,7 +188,7 @@ export default function ProdutosPage() {
           </div>
           <div className="flex-1">
             <label className="mb-1 block text-xs font-medium text-zinc-600">
-              Apelidos <span className="font-normal text-zinc-400">(separados por vírgula)</span>
+              Apelidos <span className="font-normal text-zinc-500">(separados por vírgula)</span>
             </label>
             <input
               value={novosAliases}
@@ -250,7 +230,7 @@ export default function ProdutosPage() {
                     </span>
                   )}
                   {t.aliases.length > 0 && (
-                    <span className="ml-2 truncate text-xs text-zinc-400">{t.aliases.join(', ')}</span>
+                    <span className="ml-2 truncate text-xs text-zinc-500">{t.aliases.join(', ')}</span>
                   )}
                 </div>
                 <button
@@ -265,11 +245,11 @@ export default function ProdutosPage() {
             ))}
           </ul>
         ) : (
-          <p className="mt-4 text-xs text-zinc-400">Nenhum termo personalizado ainda.</p>
+          <p className="mt-4 text-xs text-zinc-500">Nenhum termo personalizado ainda.</p>
         )}
       </section>
 
-      <p className="text-xs text-zinc-400">
+      <p className="text-xs text-zinc-500">
         Ranking cruza o catálogo de produtos INTT (mais os termos personalizados) com as mensagens recebidas dos
         clientes e os resumos das conversas. Linhas marcadas como &quot;Categoria&quot; são termos genéricos (ex.:
         lubrificante, vibrador), não um SKU específico.

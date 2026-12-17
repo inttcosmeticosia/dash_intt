@@ -1,10 +1,11 @@
 import type { AgenteMessage } from '@/services/agente';
+import type { AnexoAgente } from '@/lib/agente-midia';
 import { createClient } from '@/lib/supabase/client';
 
 export type ChatMessage =
-  | { role: 'user'; text: string }
+  | { role: 'user'; text: string; id?: string; anexo?: AnexoAgente }
   | { role: 'assistant'; messages: AgenteMessage[] }
-  | { role: 'error'; text: string };
+  | { role: 'error'; text: string; mensagemId?: string };
 
 export type AgenteConversation = {
   id: string;
@@ -49,8 +50,16 @@ export function withDerivedTitle(c: AgenteConversation): AgenteConversation {
 function isChatMessage(value: unknown): value is ChatMessage {
   if (!value || typeof value !== 'object') return false;
   const m = value as Record<string, unknown>;
-  if (m.role === 'user' || m.role === 'error') {
-    return typeof m.text === 'string';
+  if (m.role === 'user') {
+    if (typeof m.text !== 'string') return false;
+    if (m.id !== undefined && typeof m.id !== 'string') return false;
+    if (m.anexo === undefined) return true;
+    if (!m.anexo || typeof m.anexo !== 'object') return false;
+    const anexo = m.anexo as Record<string, unknown>;
+    return (anexo.tipo === 'audio' || anexo.tipo === 'imagem') && typeof anexo.nome === 'string';
+  }
+  if (m.role === 'error') {
+    return typeof m.text === 'string' && (m.mensagemId === undefined || typeof m.mensagemId === 'string');
   }
   if (m.role === 'assistant') {
     return Array.isArray(m.messages);

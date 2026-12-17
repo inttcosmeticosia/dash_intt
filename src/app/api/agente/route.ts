@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { areasAssistente, isRotaAssistente } from '@/lib/agente-plataforma';
+import { consultaEstoque } from '@/lib/estoque/consulta-assistente';
+import { responderCriacaoKit } from '@/lib/estoque/rascunho-kit';
+import { isValidDate } from '@/lib/estoque/calculos';
+import { lerCargaInicial } from '@/lib/estoque/carga-servidor';
 import type { AgenteMessage, AgenteResponse } from '@/services/agente';
 
 export const maxDuration = 120;
@@ -95,7 +100,7 @@ function normalizeAgentePayload(raw: unknown, depth = 0): AgenteResponse {
 
     if (Array.isArray(obj.messages)) {
       return {
-        messages: obj.messages as AgenteMessage[],
+        messages: (obj.messages as AgenteMessage[]).filter((m) => m?.kind !== 'kit_rascunho'),
         metadata: (obj.metadata as Record<string, unknown>) ?? undefined,
       };
     }
@@ -151,25 +156,57 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Não autenticado' }, { status: 401 });
   }
 
-  const webhookUrl = process.env.N8N_AGENTE_WEBHOOK_URL?.trim();
-  if (!webhookUrl) {
-    return NextResponse.json(
-      { error: 'N8N_AGENTE_WEBHOOK_URL não configurada' },
-      { status: 500 }
-    );
-  }
-
-  let body: { message?: unknown; conversationId?: unknown };
+  let body: {
+    message?: unknown;
+    conversationId?: unknown;
+    context?: { rota?: unknown; periodo?: { inicio?: unknown; fim?: unknown }; consultaEstoque?: unknown; criarKit?: unknown; somenteConsulta?: unknown; referencia?: unknown };
+  };
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: 'Body JSON inválido' }, { status: 400 });
   }
 
-  const message = typeof body.message === 'string' ? body.message.trim() : '';
+  const message = typeof body?.message === 'string' ? body.message.trim() : '';
   if (!message) {
     return NextResponse.json({ error: 'message é obrigatório' }, { status: 400 });
   }
+  if (message.length > 8000) {
+    return NextResponse.json({ error: 'A mensagem excede o limite de 8.000 caracteres.' }, { status: 400 });
+  }
+
+  const context = body.context;
+  const referencia = typeof context?.referencia === 'string' ? context.referencia.slice(0, 2400) : '';
+  if (context?.rota === '/dashboard/estoque' && (context.consultaEstoque === true || context.criarKit === true)) {
+    const base = await lerCargaInicial();
+    if (!base) {
+      return NextResponse.json(asTextMessage('Abra Estoque e reposição e importe um relatório para consultar o estoque neste navegador.'));
+    }
+    if (context.criarKit === true) return NextResponse.json(responderCriacaoKit(message, base.items));
+    return NextResponse.json(asTextMessage(consultaEstoque(base, message, referencia)));
+  }
+  const webhookUrl = process.env.N8N_AGENTE_WEBHOOK_URL?.trim();
+  if (!webhookUrl) {
+    return NextResponse.json(asTextMessage(
+      referencia
+        ? `A IA de perguntas abertas está indisponível. Estes são os dados que o painel conseguiu consultar:\n\n${referencia}`
+        : 'A IA de perguntas abertas está indisponível. Ainda posso consultar dados do painel. Experimente perguntar “O que precisa de atenção no estoque?”, “Quais foram os produtos mais citados?” ou “Como funciona o Prompt da Cris?”.',
+    ));
+  }
+
+  const rota = isRotaAssistente(context?.rota) ? context.rota : '/dashboard/agente';
+  const { inicio, fim } = context?.periodo ?? {};
+  const periodo = isValidDate(inicio) && isValidDate(fim) && inicio <= fim ? `${inicio} a ${fim}` : 'não informado';
+  const contexto = context ? [
+    'Contexto do painel INTT Analytics. Responda em português brasileiro e use apenas dados confirmados.',
+    `Tela: ${areasAssistente[rota].nome}. ${areasAssistente[rota].ajuda}`,
+    ...(context.somenteConsulta === true ? ['Esta conversa é para consulta. Para qualquer alteração, oriente o usuário a abrir a respectiva tela.'] : []),
+    `Período de atendimento selecionado: ${periodo}. Se o usuário informar outro período, use o período solicitado. A posição de estoque segue a data do próprio relatório.`,
+    ...Object.values(areasAssistente).map((area) => `- ${area.nome}: ${area.ajuda}`),
+    ...(referencia ? [`Dados consultados no painel para usar como referência nesta conversa: ${JSON.stringify(referencia)}`] : []),
+    '',
+    'Mensagem do usuário:',
+  ].join('\n') : '';
 
   const conversationId =
     typeof body.conversationId === 'string' ? body.conversationId.trim() : '';
@@ -194,7 +231,7 @@ export async function POST(request: Request) {
     const upstream = await fetch(webhookUrl, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ message, session }),
+      body: JSON.stringify({ message: contexto ? `${contexto}\n${message}` : message, session }),
       signal: controller.signal,
     });
 

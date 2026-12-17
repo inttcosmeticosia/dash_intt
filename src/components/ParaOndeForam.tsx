@@ -16,7 +16,7 @@ export function ParaOndeForam({ representantes, suporte, site }: Props) {
       icon: UserCheck,
       titulo: 'Representantes',
       valor: representantes,
-      texto: 'Revenda: recebeu o contato de um representante.',
+      texto: 'Clientes encaminhados para o atendimento comercial.',
       barra: 'bg-sky-500',
       icone: 'bg-sky-50 text-sky-700',
     },
@@ -42,16 +42,16 @@ export function ParaOndeForam({ representantes, suporte, site }: Props) {
   const total = itens.reduce((s, i) => s + (i.valor ?? 0), 0);
 
   return (
-    <section className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm">
-      <header className="flex flex-wrap items-end justify-between gap-2 px-5 pt-4">
+    <section className="surface overflow-hidden">
+      <header className="flex flex-wrap items-end justify-between gap-2 px-5 pt-5 sm:px-6">
         <div>
-          <h3 className="text-sm font-semibold text-zinc-800">Para onde foram os clientes</h3>
-          <p className="text-xs text-zinc-500">Cada cliente atendido pela Cris segue um destes caminhos (ou fica só com a IA).</p>
+          <h3 className="surface-title">Para onde foram os clientes</h3>
+          <p className="surface-description">Encaminhamentos para representantes, suporte e site.</p>
         </div>
-        {total > 0 && <p className="text-xs text-zinc-400">{total} encaminhamentos no período</p>}
+        {total > 0 && <p className="text-xs text-zinc-500">{total} encaminhamentos no período</p>}
       </header>
 
-      <div className="mx-5 mt-3 flex h-2.5 overflow-hidden rounded-full bg-zinc-100">
+      <div className="mx-5 mt-4 flex h-2.5 overflow-hidden rounded-full bg-zinc-100 sm:mx-6">
         {total > 0 &&
           itens.map((i) =>
             i.valor ? (
@@ -74,7 +74,7 @@ export function ParaOndeForam({ representantes, suporte, site }: Props) {
               <p className="flex items-baseline gap-2">
                 <span className="text-2xl font-semibold tracking-tight text-zinc-900">{valor ?? '—'}</span>
                 {valor != null && total > 0 && (
-                  <span className="text-xs text-zinc-400">{Math.round((valor / total) * 100)}%</span>
+                  <span className="text-xs text-zinc-500">{Math.round((valor / total) * 100)}%</span>
                 )}
               </p>
               <p className="text-xs text-zinc-500">{texto}</p>

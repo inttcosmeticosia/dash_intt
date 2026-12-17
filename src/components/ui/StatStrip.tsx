@@ -10,40 +10,41 @@ export type Stat = {
   tom?: 'normal' | 'alerta' | 'marca';
 };
 
-/** Faixa de números lado a lado, num cartão só (substitui vários KpiCards soltos). */
+/** Indicadores com a mesma hierarquia visual em todos os relatórios. */
 export function StatStrip({ itens, className }: { itens: Stat[]; className?: string }) {
   const cols: Record<number, string> = {
-    2: 'sm:grid-cols-2',
-    3: 'sm:grid-cols-3',
-    4: 'sm:grid-cols-2 lg:grid-cols-4',
-    5: 'sm:grid-cols-3 lg:grid-cols-5',
+    2: 'grid-cols-2',
+    3: 'grid-cols-2 sm:grid-cols-3',
+    4: 'grid-cols-2 lg:grid-cols-4',
+    5: 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5',
   };
   return (
     <div
       className={cn(
-        'grid gap-px overflow-hidden rounded-xl border border-zinc-200 bg-zinc-200 shadow-sm',
+        'report-metrics grid gap-3 sm:gap-4',
         cols[itens.length] ?? 'sm:grid-cols-2 lg:grid-cols-4',
         className
       )}
     >
       {itens.map((i) => (
-        <div key={i.label} className="bg-white px-4 py-3.5">
-          <p className="text-xs font-medium text-zinc-500">{i.label}</p>
+        <div key={i.label} className="surface metric-card">
+          <p className="metric-label">{i.label}</p>
           <p
             className={cn(
-              'mt-1 truncate text-2xl font-semibold tracking-tight',
+              'metric-value break-words',
+              typeof i.valor === 'string' && i.valor.length > 16 && 'metric-value--text',
               i.tom === 'alerta' ? 'text-red-600' : i.tom === 'marca' ? 'text-brand-600' : 'text-zinc-900'
             )}
           >
             {i.valor}
           </p>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-zinc-400">
+          <div className="metric-detail flex flex-wrap items-center gap-x-2">
             {i.trend != null && (
               <span className={cn('font-medium', i.trend > 0 ? 'text-emerald-600' : i.trend < 0 ? 'text-red-500' : '')}>
                 {formatPercent(i.trend)}
               </span>
             )}
-            {i.detalhe && <span className="truncate">{i.detalhe}</span>}
+            {i.detalhe && <span className="min-w-0 break-words">{i.detalhe}</span>}
           </div>
         </div>
       ))}

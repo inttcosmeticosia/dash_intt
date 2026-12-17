@@ -1,7 +1,10 @@
 'use client';
 
+import { LoadingState } from '@/components/ui/PageState';
+
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ChevronDown, Clock, Download, ExternalLink, Hash, Search } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Clock, ExternalLink, Hash } from 'lucide-react';
+import { BotaoCsv, CampoBusca, Painel } from '@/components/ui/Painel';
 import { AlertaSuporte } from '@/components/AlertaSuporte';
 import { PaginaIntro } from '@/components/PaginaIntro';
 import { ClienteCell } from '@/components/ui/ClienteCell';
@@ -131,22 +134,22 @@ function Resumo({ todas }: { todas: SuporteRow[] }) {
   ];
 
   return (
-    <div className="grid gap-px overflow-hidden rounded-xl border border-zinc-200 bg-zinc-200 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="report-metrics grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
       {itens.map((i) => (
-        <div key={i.label} className="bg-white px-4 py-3">
-          <p className="text-xs font-medium text-zinc-500">{i.label}</p>
-          <p className={cn('mt-1 text-2xl font-semibold tracking-tight', i.destaque ? 'text-red-600' : 'text-zinc-900')}>{i.valor}</p>
-          <p className="text-xs text-zinc-400">{i.detalhe}</p>
+        <div key={i.label} className="surface metric-card">
+          <p className="metric-label">{i.label}</p>
+          <p className={cn('metric-value', i.destaque ? 'text-red-700' : 'text-zinc-900')}>{i.valor}</p>
+          <p className="metric-detail">{i.detalhe}</p>
         </div>
       ))}
-      <div className="bg-white px-4 py-3">
-        <p className="text-xs font-medium text-zinc-500">Por urgência</p>
+      <div className="surface metric-card">
+        <p className="metric-label">Por urgência</p>
         <div className="mt-2.5 flex h-2 overflow-hidden rounded-full bg-zinc-100">
           {(['alta', 'media', 'baixa'] as Urgencia[]).map((u) =>
             por(u) ? <div key={u} className={URGENCIA_BARRA[u]} style={{ width: `${pct(por(u))}%` }} /> : null
           )}
         </div>
-        <div className="mt-2 flex gap-3 text-xs text-zinc-500">
+        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-zinc-600">
           {(['alta', 'media', 'baixa'] as Urgencia[]).map((u) => (
             <span key={u} className="flex items-center gap-1">
               <span className={cn('h-2 w-2 rounded-full', URGENCIA_BARRA[u])} />
@@ -209,7 +212,7 @@ export default function ReclamacoesPage() {
   }, [todas, busca, aba, urgencias, categoria]);
 
   if (erro) return <div className="text-red-500">{erro}</div>;
-  if (!linhas) return <div className="text-zinc-400">Carregando...</div>;
+  if (!linhas) return <LoadingState />;
 
   const contagem: Record<Aba, number> = {
     todos: todas.length,
@@ -261,14 +264,15 @@ export default function ReclamacoesPage() {
 
       <Resumo todas={todas} />
 
-      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm">
-        <div className="flex flex-col gap-3 border-b border-zinc-100 p-3 lg:flex-row lg:items-center">
-          <div className="flex gap-1 rounded-lg bg-zinc-100 p-1 text-sm">
+      <Painel semPadding titulo="Casos de suporte" descricao={`${filtradas.length} de ${todas.length} casos do período`} acoes={<BotaoCsv onClick={exportar} />}>
+        <div className="report-toolbar">
+          <div className="segmented-tabs text-xs" role="group" aria-label="Situação do atendimento">
             {abas.map((a) => (
               <button
                 key={a.valor}
                 type="button"
                 onClick={() => setAba(a.valor)}
+                aria-pressed={aba === a.valor}
                 className={cn(
                   'flex-1 whitespace-nowrap rounded-md px-3 py-1.5 font-medium transition-colors lg:flex-none',
                   aba === a.valor ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500 hover:text-zinc-800'
@@ -279,7 +283,7 @@ export default function ReclamacoesPage() {
             ))}
           </div>
 
-          <div className="flex gap-1.5">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Urgência">
             {(['alta', 'media', 'baixa'] as Urgencia[]).map((u) => (
               <button
                 key={u}
@@ -297,21 +301,12 @@ export default function ReclamacoesPage() {
             ))}
           </div>
 
-          <div className="flex flex-1 flex-wrap gap-2">
-            <div className="relative min-w-48 flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-              <input
-                type="search"
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-                placeholder="Cliente, telefone ou nº do pedido"
-                className="w-full rounded-lg border border-zinc-200 py-1.5 pl-9 pr-3 text-sm"
-              />
-            </div>
+          <div className="flex flex-1 basis-64 flex-wrap gap-2">
+            <CampoBusca valor={busca} onChange={setBusca} placeholder="Cliente, telefone ou nº do pedido" />
             <select
               value={categoria}
               onChange={(e) => setCategoria(e.target.value)}
-              className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-sm"
+              className="field-control min-w-0 max-w-full bg-white px-2.5 py-1.5 text-xs"
               aria-label="Tipo de problema"
             >
               <option value="">Todos os tipos</option>
@@ -321,14 +316,6 @@ export default function ReclamacoesPage() {
                 </option>
               ))}
             </select>
-            <button
-              onClick={exportar}
-              title="Exportar CSV"
-              className="flex items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-sm text-zinc-600 hover:bg-zinc-50"
-            >
-              <Download className="h-4 w-4" />
-              <span className="hidden sm:inline">CSV</span>
-            </button>
           </div>
         </div>
 
@@ -341,7 +328,7 @@ export default function ReclamacoesPage() {
             ))}
           </ul>
         )}
-      </div>
+      </Painel>
     </div>
   );
 }

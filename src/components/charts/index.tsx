@@ -1,14 +1,15 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import {
+  Area,
   Bar,
   BarChart,
   CartesianGrid,
+  ComposedChart,
   LabelList,
   Legend,
   Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -18,10 +19,10 @@ import { formatNumber } from '@/lib/utils';
 
 // Paleta categórica da marca. Cor segue a entidade em todos os gráficos.
 export const SERIES = {
-  novos: '#bd3a41', // bordô
-  ativos: '#b97a1c', // bronze
-  transferidos: '#1f9d8a', // teal
-  extra: '#5b7fe0', // azul
+  novos: '#82181c', // bordô
+  ativos: '#a7815c', // bronze
+  transferidos: '#18745b', // verde
+  extra: '#547bb9', // azul
 } as const;
 
 type ChartData = Record<string, string | number>;
@@ -45,7 +46,7 @@ function ChartTooltip({ active, payload, label, valueFormat }: ChartTooltipProps
   if (!active || !payload?.length) return null;
 
   return (
-    <div className="rounded-lg border border-zinc-200 bg-white px-3 py-2 shadow-lg">
+    <div className="surface px-4 py-3 !shadow-lg">
       <p className="mb-1 text-xs font-medium text-zinc-500">{label}</p>
       {payload.map((entry) => (
         <p key={entry.name} className="flex items-center gap-1.5 text-sm font-semibold text-zinc-800">
@@ -67,11 +68,11 @@ function ChartCard({
   children: ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-zinc-200 bg-white p-5 shadow-sm">
-      <div className="mb-4">
-        <h3 className="text-sm font-semibold text-zinc-700">{title}</h3>
+    <div className="surface p-5 sm:p-6">
+      <div className="mb-6">
+        <h3 className="surface-title">{title}</h3>
         {description && (
-          <p className="mt-1 text-xs leading-relaxed text-zinc-500">{description}</p>
+          <p className="surface-description">{description}</p>
         )}
       </div>
       {children}
@@ -110,52 +111,94 @@ export function LineChartCard({
   description?: string;
   data: ChartData[];
   xKey: string;
-  lines: { key: string; color: string; name: string }[];
+  lines: { key: string; color: string; name: string; area?: boolean }[];
   valueFormat?: ValueFormat;
 }) {
+  const chartId = useId();
   if (!data.length) return <EmptyChart title={title} description={description} />;
 
-  const showDots = data.length <= 45;
-  const tickSkip = xTickSkip(data.length);
-
   return (
-    <ChartCard title={title} description={description}>
-      <ResponsiveContainer width="100%" height={300}>
-        <LineChart data={data} margin={{ top: 8, right: 16, left: 8, bottom: 8 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
-          <XAxis
-            dataKey={xKey}
-            tick={{ fontSize: 11, fill: '#71717a' }}
-            tickLine={false}
-            axisLine={{ stroke: '#e4e4e7' }}
-            interval={tickSkip}
-            minTickGap={28}
-          />
-          <YAxis
-            tick={{ fontSize: 11, fill: '#71717a' }}
-            tickLine={false}
-            axisLine={false}
-            tickFormatter={formatNumber}
-            width={48}
-            allowDecimals={false}
-          />
-          <Tooltip content={<ChartTooltip valueFormat={valueFormat} />} />
-          {lines.length > 1 && <Legend wrapperStyle={{ fontSize: 12 }} />}
-          {lines.map((l) => (
-            <Line
-              key={l.key}
-              type="linear"
-              dataKey={l.key}
-              stroke={l.color}
-              name={l.name}
-              strokeWidth={2}
-              dot={showDots ? { r: 3, strokeWidth: 0, fill: l.color } : false}
-              activeDot={{ r: 5, strokeWidth: 0 }}
-            />
+    <figure className="surface overflow-hidden" aria-labelledby={chartId}>
+      <figcaption className="flex flex-wrap items-start justify-between gap-x-7 gap-y-3 px-4 pt-5 pb-4 sm:px-6 sm:pt-6">
+        <div className="min-w-0">
+          <h3 id={chartId} className="surface-title">{title}</h3>
+          {description && <p className="surface-description">{description}</p>}
+        </div>
+        <ul aria-label="Séries do gráfico" className="flex flex-wrap gap-x-4 gap-y-2 text-xs font-medium text-zinc-700">
+          {lines.map((line) => (
+            <li key={line.key} className="flex items-center gap-2">
+              <span
+                aria-hidden="true"
+                className={`w-5 border-t-[3px] ${line.area ? 'border-dashed' : 'rounded-full'}`}
+                style={{ borderColor: line.color }}
+              />
+              {line.name}
+            </li>
           ))}
-        </LineChart>
-      </ResponsiveContainer>
-    </ChartCard>
+        </ul>
+      </figcaption>
+      <div className="mx-3 mb-4 h-[218px] rounded-xl border border-zinc-100 bg-linear-to-b from-zinc-50/80 to-white pt-3 pr-1 sm:mx-5 sm:mb-5 sm:h-[294px] sm:pr-3">
+        <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+          <ComposedChart data={data} margin={{ top: 8, right: 10, left: 0, bottom: 4 }}>
+            <defs>
+              {lines.filter((line) => line.area).map((line) => (
+                <linearGradient key={line.key} id={`${chartId}-${line.key}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={line.color} stopOpacity={0.22} />
+                  <stop offset="100%" stopColor={line.color} stopOpacity={0.03} />
+                </linearGradient>
+              ))}
+            </defs>
+            <CartesianGrid stroke="#e9e3df" strokeDasharray="3 4" vertical={false} />
+            <XAxis
+              dataKey={xKey}
+              tick={{ fontSize: 11, fill: '#625a5e' }}
+              tickLine={false}
+              axisLine={{ stroke: '#ded7d3' }}
+              interval="equidistantPreserveStart"
+              minTickGap={40}
+              tickMargin={10}
+              padding={{ left: 10, right: 8 }}
+            />
+            <YAxis
+              tick={{ fontSize: 11, fill: '#625a5e' }}
+              tickLine={false}
+              axisLine={false}
+              tickFormatter={formatNumber}
+              domain={[0, 'auto']}
+              tickCount={5}
+              width={36}
+              allowDecimals={false}
+            />
+            <Tooltip
+              content={<ChartTooltip valueFormat={valueFormat} />}
+              cursor={{ stroke: '#b1a19a', strokeDasharray: '3 4' }}
+            />
+            {lines.map((line) => {
+              const series = {
+                type: 'monotone' as const,
+                dataKey: line.key,
+                stroke: line.color,
+                name: line.name,
+                strokeWidth: line.area ? 2 : 3,
+                dot: data.length === 1 ? { r: 4, strokeWidth: 0, fill: line.color } : false as const,
+                activeDot: { r: 5, fill: line.color, stroke: '#fff', strokeWidth: 2 },
+                isAnimationActive: false,
+              };
+              return line.area ? (
+                <Area
+                  key={line.key}
+                  {...series}
+                  baseValue={0}
+                  fill={`url(#${chartId}-${line.key})`}
+                  fillOpacity={1}
+                  strokeDasharray="5 5"
+                />
+              ) : <Line key={line.key} {...series} />;
+            })}
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+    </figure>
   );
 }
 
@@ -295,19 +338,19 @@ export function DataTable({
   const fim = pageSize ? Math.min((currentPage + 1) * pageSize, rows.length) : rows.length;
 
   return (
-    <div className={bare ? '' : 'rounded-xl border border-zinc-200 bg-white shadow-sm'}>
+    <div className={bare ? '' : 'surface overflow-hidden'}>
       {!bare && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 px-5 py-3.5">
-          <h3 className="text-sm font-semibold text-zinc-800">{title}</h3>
+        <div className="surface-heading flex flex-wrap items-center justify-between gap-3">
+          <h3 className="surface-title">{title}</h3>
           {actions}
         </div>
       )}
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+      <div className="overflow-x-auto" role="region" aria-label={title} tabIndex={0}>
+        <table className="report-table w-full text-sm">
           <thead>
             <tr className="border-b border-zinc-100 bg-zinc-50/80 text-left text-[11px] uppercase tracking-wide text-zinc-500">
               {columns.map((c) => (
-                <th key={c.key} className="whitespace-nowrap px-4 py-2.5 font-semibold first:pl-5">{c.label}</th>
+                <th key={c.key} scope="col" className="whitespace-nowrap px-4 py-2.5 font-semibold first:pl-5">{c.label}</th>
               ))}
             </tr>
           </thead>
@@ -337,7 +380,7 @@ export function DataTable({
             <button
               onClick={() => setPage(Math.max(0, currentPage - 1))}
               disabled={currentPage === 0}
-              className="rounded-lg border border-zinc-200 px-3 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-50 disabled:opacity-40:bg-zinc-800"
+              className="action-secondary !min-h-8 !px-3 !py-1 disabled:opacity-40"
             >
               Anterior
             </button>
@@ -347,7 +390,7 @@ export function DataTable({
             <button
               onClick={() => setPage(Math.min(totalPages - 1, currentPage + 1))}
               disabled={currentPage >= totalPages - 1}
-              className="rounded-lg border border-zinc-200 px-3 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-50 disabled:opacity-40:bg-zinc-800"
+              className="action-secondary !min-h-8 !px-3 !py-1 disabled:opacity-40"
             >
               Próxima
             </button>

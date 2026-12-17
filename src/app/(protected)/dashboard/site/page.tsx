@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingState } from '@/components/ui/PageState';
+
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarClock } from 'lucide-react';
 import { DataTable } from '@/components/charts';
@@ -62,7 +64,7 @@ export default function SitePage() {
   }, [todas, busca, filtro]);
 
   if (erro) return <div className="text-red-500">{erro}</div>;
-  if (!linhas) return <div className="text-zinc-400">Carregando...</div>;
+  if (!linhas) return <LoadingState />;
 
   const compre = todas.filter((l) => l.site === 'compreintt').length;
   const loja = todas.filter((l) => l.site === 'lojaintt').length;
@@ -121,7 +123,7 @@ export default function SitePage() {
         titulo={`Links enviados (${filtradas.length}${filtradas.length !== todas.length ? ` de ${todas.length}` : ''})`}
         acoes={<BotaoCsv onClick={exportar} />}
       >
-        <div className="flex flex-col gap-3 border-b border-zinc-100 p-3 sm:flex-row sm:items-center">
+        <div className="report-toolbar">
           <Abas<Filtro>
             valor={filtro}
             onChange={setFiltro}

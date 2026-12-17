@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingState } from '@/components/ui/PageState';
+
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, History, Loader2, MessageSquare, Pencil, RotateCcw, Save, ScrollText } from 'lucide-react';
@@ -123,21 +125,21 @@ export default function PromptCrisPage() {
   }
 
   if (erro && !atual) return <div className="text-red-500">{erro}</div>;
-  if (!atual) return <div className="text-zinc-400">Carregando...</div>;
+  if (!atual) return <LoadingState />;
 
   const regras = listarRegras(atual.regras);
   const publicadas = hist.filter((h) => h.status !== 'proposta');
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="report-metrics grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <KpiCard label="Versão no ar" value={`v${atual.versao}`} subtitle={atual.publicado_em ? formatDateTime(atual.publicado_em) : undefined} />
         <KpiCard label="Publicada por" value={atual.autor ?? 'Sistema'} />
         <KpiCard label="Regras da equipe" value={String(regras.length)} subtitle="têm prioridade sobre o resto do prompt" />
         <KpiCard label="Versões publicadas" value={String(publicadas.length)} />
       </div>
 
-      <div className="rounded-xl border border-zinc-200 bg-white p-4 text-sm text-zinc-600 shadow-sm">
+      <div className="surface p-4 text-sm text-zinc-600 shadow-sm">
         <p>
           A Cris (IA do WhatsApp) lê esta versão a cada mensagem. Para mudar o comportamento dela, peça no{' '}
           <Link href="/dashboard/agente" className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline">
@@ -158,16 +160,17 @@ export default function PromptCrisPage() {
         </section>
       )}
 
-      <section className="rounded-xl border border-zinc-200 bg-white shadow-sm">
-        <div className="flex flex-wrap items-center gap-2 border-b border-zinc-100 px-4 py-3">
+      <section className="surface overflow-hidden shadow-sm">
+        <div className="report-toolbar">
           <button
             type="button"
             onClick={() => setVerCompleto((v) => !v)}
+            aria-expanded={verCompleto}
             className="flex items-center gap-2 text-left text-sm font-semibold text-zinc-800"
           >
-            <ScrollText className="h-4 w-4 text-zinc-400" />
+            <ScrollText className="h-4 w-4 text-zinc-500" />
             Prompt completo (v{atual.versao}, {atual.tamanho.toLocaleString('pt-BR')} caracteres)
-            <ChevronDown className={cn('h-4 w-4 text-zinc-400 transition-transform', verCompleto && 'rotate-180')} />
+            <ChevronDown className={cn('h-4 w-4 text-zinc-500 transition-transform', verCompleto && 'rotate-180')} />
           </button>
           <div className="ml-auto flex items-center gap-2">
             {editando ? (
@@ -176,7 +179,7 @@ export default function PromptCrisPage() {
                   type="button"
                   onClick={() => void salvarEdicao()}
                   disabled={salvando || texto === atual.conteudo}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+                  className="action-primary"
                 >
                   {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                   Salvar como proposta
@@ -185,7 +188,7 @@ export default function PromptCrisPage() {
                   type="button"
                   onClick={() => setEditando(false)}
                   disabled={salvando}
-                  className="rounded-lg border border-zinc-200 px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-50"
+                  className="action-secondary"
                 >
                   Cancelar
                 </button>
@@ -194,7 +197,7 @@ export default function PromptCrisPage() {
               <button
                 type="button"
                 onClick={abrirEditor}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-sm font-medium text-zinc-700 hover:border-brand-300 hover:text-brand-800"
+                className="action-secondary"
               >
                 <Pencil className="h-4 w-4" />
                 Editar prompt
@@ -216,7 +219,7 @@ export default function PromptCrisPage() {
               spellCheck={false}
               className="h-[70vh] w-full resize-y rounded-lg border border-zinc-300 bg-zinc-50/50 px-3 py-2 font-mono text-xs leading-relaxed text-zinc-900 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
             />
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-zinc-500">
               {texto.length.toLocaleString('pt-BR')} caracteres{texto !== atual.conteudo ? ' · alterado' : ''}
             </p>
           </div>
@@ -229,7 +232,7 @@ export default function PromptCrisPage() {
         )}
       </section>
 
-      <section className="rounded-xl border border-zinc-200 bg-white shadow-sm">
+      <section className="surface shadow-sm">
         <h2 className="border-b border-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-800">Regras definidas pela equipe</h2>
         {regras.length ? (
           <ol className="list-decimal space-y-2 py-3 pl-9 pr-4 text-sm text-zinc-700">
@@ -242,9 +245,9 @@ export default function PromptCrisPage() {
         )}
       </section>
 
-      <section className="rounded-xl border border-zinc-200 bg-white shadow-sm">
+      <section className="surface shadow-sm">
         <h2 className="flex items-center gap-2 border-b border-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-800">
-          <History className="h-4 w-4 text-zinc-400" /> Histórico de versões
+          <History className="h-4 w-4 text-zinc-500" /> Histórico de versões
         </h2>
         <div className="divide-y divide-zinc-100">
           {publicadas.map((v) => (

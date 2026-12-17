@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingState } from '@/components/ui/PageState';
+
 import { useEffect, useState } from 'react';
 import { AlertaSuporte } from '@/components/AlertaSuporte';
 import { BarChartCard, LineChartCard, SERIES } from '@/components/charts';
@@ -73,7 +75,7 @@ export default function DashboardPage() {
   }, [periodo]);
 
   if (erro) return <div className="text-red-500">{erro}</div>;
-  if (!dados) return <div className="text-zinc-400">Carregando...</div>;
+  if (!dados) return <LoadingState />;
 
   const { metricas, diarios, semanais } = dados;
   const anterior = metricas?.periodo_anterior;
@@ -132,12 +134,12 @@ export default function DashboardPage() {
 
       <LineChartCard
         title="Atendimentos por dia"
-        description="Novas conversas abertas e conversas com mensagem em cada dia."
+        description="Compare as conversas que começaram no dia com as que tiveram movimentação."
         data={chartDiario}
         xKey="dia"
         lines={[
-          { key: 'novos', color: SERIES.novos, name: 'Novos' },
-          { key: 'ativos', color: SERIES.ativos, name: 'Ativos' },
+          { key: 'ativos', color: SERIES.ativos, name: 'Conversas ativas', area: true },
+          { key: 'novos', color: SERIES.novos, name: 'Novas conversas' },
         ]}
       />
 

@@ -37,7 +37,7 @@ function Bloco({ titulo, texto, tom }: { titulo: string; texto: string; tom: 'an
           tom === 'antes' ? 'border-red-200 bg-red-50/60 text-red-900' : 'border-emerald-200 bg-emerald-50/60 text-emerald-900'
         )}
       >
-        {texto || <span className="italic text-zinc-400">(vazio — trecho removido)</span>}
+        {texto || <span className="italic text-zinc-500">(vazio — trecho removido)</span>}
       </pre>
     </div>
   );
@@ -161,7 +161,7 @@ export function PromptPropostaCard({ propostaId, onChange }: Props) {
     <div className="w-full max-w-[95%] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 bg-zinc-50/80 px-4 py-2.5">
         <div className="text-sm font-semibold text-zinc-800">
-          Ajuste no prompt da Cris <span className="font-normal text-zinc-400">#{p.id}</span>
+          Ajuste no prompt da Cris <span className="font-normal text-zinc-500">#{p.id}</span>
         </div>
         <span className={cn('rounded-full px-2.5 py-0.5 text-[11px] font-medium ring-1', st.cls)}>
           {p.status === 'ativa' || p.status === 'arquivada' ? `${st.label} · v${p.versao}` : st.label}

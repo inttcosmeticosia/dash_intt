@@ -1,5 +1,7 @@
 'use client';
 
+import { LoadingState } from '@/components/ui/PageState';
+
 import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { DataTable } from '@/components/charts';
@@ -124,7 +126,7 @@ export function TransferenciasView({ origemInicial = '' }: Props) {
   }, [base, busca, destinoFiltro, regiaoFiltro]);
 
   if (erro) return <div className="text-red-500">{erro}</div>;
-  if (!linhas) return <div className="text-zinc-400">Carregando...</div>;
+  if (!linhas) return <LoadingState />;
 
   const pelaIa = todas.filter((l) => temOrigem(l, 'ia')).length;
   const peloHumano = todas.filter((l) => temOrigem(l, 'humano')).length;
@@ -223,14 +225,15 @@ export function TransferenciasView({ origemInicial = '' }: Props) {
         titulo={`Clientes encaminhados (${filtradas.length}${filtradas.length !== base.length ? ` de ${base.length}` : ''})`}
         acoes={<BotaoCsv onClick={exportar} />}
       >
-        <div className="flex flex-wrap items-center gap-2 border-b border-zinc-100 p-3">
+        <div className="report-toolbar">
           <CampoBusca valor={busca} onChange={setBusca} placeholder="Cliente, telefone, representante, região..." />
           {filtrosAtivos.map((f) => (
             <button
               key={f.label}
               type="button"
               onClick={f.limpar}
-              className="flex items-center gap-1 rounded-lg bg-brand-50 px-2.5 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-100"
+              aria-label={`Limpar filtro ${f.label}`}
+              className="report-filter-chip"
             >
               {f.label} <X className="h-3.5 w-3.5" />
             </button>

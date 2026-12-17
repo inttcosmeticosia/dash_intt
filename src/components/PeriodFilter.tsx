@@ -25,7 +25,7 @@ export function PeriodFilter() {
 
   return (
     <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
-      <div className="flex overflow-hidden rounded-lg border border-zinc-200">
+      <div className="segmented-tabs !gap-0 !p-1" role="group" aria-label="Períodos rápidos">
         {presets.map((p) => {
           const alvo = periodoDe(p.dias);
           const ativo = periodo.inicio === alvo.inicio && periodo.fim === alvo.fim;
@@ -33,11 +33,12 @@ export function PeriodFilter() {
             <button
               key={p.label}
               onClick={() => setPeriodo(alvo)}
+              aria-pressed={ativo}
               className={cn(
                 'px-2.5 py-1.5 text-xs font-medium transition-colors sm:px-3',
                 ativo
-                  ? 'bg-brand-600 text-white'
-                  : 'bg-white text-zinc-600 hover:bg-zinc-50'
+                  ? 'bg-white text-brand-800 shadow-sm'
+                  : 'text-zinc-600 hover:text-zinc-900'
               )}
             >
               {p.label}
@@ -48,16 +49,18 @@ export function PeriodFilter() {
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-none">
         <input
           type="date"
+          aria-label="Data inicial do relatório"
           value={periodo.inicio}
           onChange={(e) => setPeriodo({ ...periodo, inicio: e.target.value })}
-          className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-sm sm:flex-none sm:px-3"
+          className="field-control min-w-0 flex-1 px-2 py-2 text-xs sm:w-32 sm:flex-none sm:px-3"
         />
         <span className="text-zinc-400">até</span>
         <input
           type="date"
+          aria-label="Data final do relatório"
           value={periodo.fim}
           onChange={(e) => setPeriodo({ ...periodo, fim: e.target.value })}
-          className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-sm sm:flex-none sm:px-3"
+          className="field-control min-w-0 flex-1 px-2 py-2 text-xs sm:w-32 sm:flex-none sm:px-3"
         />
       </div>
     </div>

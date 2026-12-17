@@ -18,6 +18,8 @@ npm install
 npm run dev
 ```
 
+O chat de texto usa `N8N_AGENTE_WEBHOOK_URL`. Para análise de imagens e transcrição de áudio, configure `N8N_AGENTE_MIDIA_WEBHOOK_URL` e `N8N_AGENTE_MIDIA_WEBHOOK_SECRET` no ambiente do servidor, com o webhook de mídia do n8n.
+
 ## Autenticação
 
 1. Acesse o [Supabase Dashboard](https://supabase.com/dashboard/project/cltxkixvsfrokxdfpfga/auth/users)
@@ -27,13 +29,16 @@ npm run dev
 
 ## Relatórios disponíveis
 
-Todos filtráveis por data (filtro de período no topo do dashboard).
+Os relatórios de atendimento usam o filtro de período no topo. O módulo de estoque usa a data de posição de cada saldo importado.
 
 | Página | Conteúdo | RPCs |
 |--------|----------|------|
 | `/dashboard` | KPIs do período, atendimentos por dia, transferências por dia, resumo semanal | `metricas_atendimento`, `atendimentos_diarios`, `atendimentos_semanais` |
 | `/dashboard/handoffs` | Transferências para representantes: ranking + tabela completa + export CSV | `relatorio_handoffs`, `handoffs_por_representante` |
 | `/dashboard/internacional` | Atendimentos fora do Brasil por país (DDI do telefone) + export CSV | `relatorio_internacional` |
+| `/dashboard/estoque` | Estoque, reposição, insumos compartilhados, kits e importação manual | Protótipo com base inicial e persistência no navegador |
+
+Veja [a documentação do módulo de estoque](docs/estoque.md) para fontes, cálculos, validações e limites da primeira etapa.
 
 ### Regras de negócio
 
