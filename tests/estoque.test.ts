@@ -3,13 +3,43 @@ import assert from 'node:assert/strict';
 import { estoqueVazio, lerCargaInicial } from '../src/lib/estoque/carga-servidor';
 import { analyzeKits, analyzeStock, isValidDate, planKit, resolveComponent, validateStockData } from '../src/lib/estoque/calculos';
 import { applyImport, parseCsv, parseNumber, parseRows } from '../src/lib/estoque/importacao';
-import { consultaEstoque } from '../src/lib/estoque/consulta-assistente';
+import { consultaEstoque, pedeConsultaItemEstoque } from '../src/lib/estoque/consulta-assistente';
 import { isRascunhoKit, pedeCriacaoKit, rascunharKit } from '../src/lib/estoque/rascunho-kit';
 import type { StockData, StockItem, StockKit } from '../src/lib/estoque/types';
 
 function item(id: string, changes: Partial<StockItem> = {}): StockItem { return { id, code: id, erpCode: id, description: id, kind: 'acabado', group: 'Teste', unit: 'UN', stock: 100, physical: 100, reserved: 0, incoming: 0, monthlyAverage: 30, leadTimeDays: 30, minimumStock: 10, source: 'teste', ...changes }; }
 function data(items: StockItem[], kits: StockKit[] = []): StockData { return { schemaVersion: 1, items, kits, referenceDate: '2026-12-10', updatedAt: '2026-12-14', settings: { safetyDays: 0, targetDays: 60, considerIncoming: false }, sources: [] }; }
 function kit(id: string, productId: string | null, parts: [string, number][]): StockKit { return { id, description: id, productId, linkSource: productId ? 'manual' : null, components: parts.map(([code, quantity]) => ({ code, erpCode: code, description: code, quantity })) }; }
+
+test('o chat reconhece o código do pump e responde o consumo mensal derivado das vendas', () => {
+  const estoque = data([
+    item('P1', { description: 'PRODUTO A', monthlyAverage: 300 }),
+    item('P2', { description: 'PRODUTO B', monthlyAverage: 200 }),
+    item('PM0001', { description: 'PUMP BRANCO', kind: 'insumo', stock: 1400 }),
+  ], [
+    kit('A', 'P1', [['PM0001', 2]]),
+    kit('B', 'P2', [['PM0001', 1]]),
+    kit('C', null, [['PM0001', 1]]),
+  ]);
+  const pergunta = 'Quantos pumps com o codigo PM0001 é minha media mensal, baseado na minha media de vendas de produtos cabados';
+  assert.equal(pedeConsultaItemEstoque(pergunta.toLowerCase()), true);
+  assert.equal(pedeConsultaItemEstoque('qual o consumo mensal do pm 0001?'), true);
+  assert.equal(pedeConsultaItemEstoque('qual a media mensal de atendimentos desde 2026?'), false);
+  const resposta = consultaEstoque(estoque, pergunta);
+  assert.match(resposta, /800 UN\/mês/);
+  assert.match(resposta, /300 vendidos\/mês × 2 por unidade = 600 UN\/mês/);
+  assert.match(resposta, /Estimativa parcial/);
+  assert.doesNotMatch(resposta, /1\.400/);
+  assert.match(consultaEstoque(estoque, 'Qual o consumo mensal do código PM 0001?'), /800 UN\/mês/);
+});
+
+test('o chat informa média indisponível quando o produto vinculado está sem vendas cadastradas', () => {
+  const pump = item('PM0001', { kind: 'insumo' });
+  const estoque = data([pump, item('P1', { monthlyAverage: null })], [kit('A', 'P1', [['PM0001', 2]])]);
+  const resposta = consultaEstoque(estoque, 'Qual o consumo mensal do PM0001?');
+  assert.match(resposta, /faltam composições vinculadas a produtos com média de vendas cadastrada/);
+  assert.doesNotMatch(resposta, /0 UN\/mês/);
+});
 
 test('explica como usar a página de estoque e mantém o resumo para perguntas de prioridade', () => {
   const estoque = data([item('P1', { stock: 0 }), item('P2', { stock: 0 })]);

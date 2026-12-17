@@ -2,7 +2,7 @@
 
 import { areasAssistente, estoqueStorageKey, isRotaAssistente, type RotaAssistente } from '@/lib/agente-plataforma';
 import { formatDate, formatQty, normalizeText, validateStockData } from '@/lib/estoque/calculos';
-import { consultaEstoque, continuaSimulacaoKit, pedeOrientacaoEstoque } from '@/lib/estoque/consulta-assistente';
+import { consultaEstoque, continuaSimulacaoKit, pedeConsultaItemEstoque, pedeOrientacaoEstoque } from '@/lib/estoque/consulta-assistente';
 import { pedeCriacaoKit, responderCriacaoKit } from '@/lib/estoque/rascunho-kit';
 import { enviarMensagemAgente, enviarMidiaAgente, type AgenteResponse } from '@/services/agente';
 import {
@@ -101,7 +101,8 @@ export async function consultarAssistente(
   }
   let rota: RotaAssistente = atual;
   const seguindoKit = continuaSimulacaoKit(texto, referencia);
-  if (seguindoKit || /\b(estoque|saldo|kits?|reposicao|repor|insumos?|semiacabados?|itens criticos|item critico)\b/.test(texto)) rota = estoque;
+  const consultaItem = pedeConsultaItemEstoque(texto);
+  if (consultaItem || seguindoKit || /\b(estoque|saldo|kits?|reposicao|repor|insumos?|semiacabados?|itens criticos|item critico)\b/.test(texto)) rota = estoque;
   else if (/\bprompt\b/.test(texto)) rota = '/dashboard/prompt-cris';
   else if (/\b(internaciona[li]s?|fora do brasil|paises)\b/.test(texto)) rota = '/dashboard/internacional';
   else if (/\b(suporte|reclamac(?:ao|oes)|aguardando resposta)\b/.test(texto)) rota = '/dashboard/reclamacoes';
@@ -120,8 +121,8 @@ export async function consultarAssistente(
   }
   const orientarEstoque = pedeOrientacaoEstoque(texto);
   const temaEstoque = /\b(estoque|saldo|kits?|reposicao|repor|insumos?|semiacabados?|cadastros?|lote|cobertura|criticos?|pendentes|regras)\b/.test(texto);
-  if (!acoes && rota === estoque && (temaEstoque || orientarEstoque || seguindoKit)) {
-    const precisaInterpretar = !orientarEstoque && /\b(analise|compare|interprete|recomende|monte um plano|explique)\b/.test(texto);
+  if (!acoes && rota === estoque && (consultaItem || temaEstoque || orientarEstoque || seguindoKit)) {
+    const precisaInterpretar = !consultaItem && !orientarEstoque && /\b(analise|compare|interprete|recomende|monte um plano|explique)\b/.test(texto);
     const data = estoqueSalvo(userId);
     const dados = data ? resposta(consultaEstoque(data, mensagem, referencia), estoque)
       : await enviarMensagemAgente(mensagem, conversationId, { rota, periodo, consultaEstoque: true, referencia });

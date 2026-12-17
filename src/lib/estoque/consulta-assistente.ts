@@ -1,6 +1,53 @@
-import { analyzeStock, formatCoverage, formatDate, formatQty, normalizeText, planKit, STATUS } from './calculos';
+import { analyzeStock, formatCoverage, formatDate, formatQty, normalizeCode, normalizeText, planKit, STATUS } from './calculos';
 import { parseNumber } from './importacao';
-import type { KitAnalysis, StockData, StockItem } from './types';
+import type { KitAnalysis, StockAnalysis, StockData, StockItem } from './types';
+
+const codigoAuxiliar = String.raw`\b[a-z]{2,5}[ -]?\d{3,8}\b`;
+const soCodigoAuxiliar = new RegExp(`^${codigoAuxiliar}$`);
+const mencionaCodigo = new RegExp(String.raw`\b(?:codigo|erp|sku)\s*(?:(?:erp|auxiliar)\s*)?[:#]?\s*(?:${codigoAuxiliar}|\d{4,8}\b)`);
+const consumos = /\b(media (?:mensal|de vendas|de consumo)|(?:consumo|demanda|vendas) (?:medi[oa]s?|mensal|mensais)|(?:por|ao|no) mes)\b/;
+
+export function pedeConsultaItemEstoque(texto: string): boolean {
+  if (mencionaCodigo.test(texto) || soCodigoAuxiliar.test(texto.trim())) return true;
+  const temCodigo = /\b[a-z]{2,5}(?:-?\d{3,8}| 0\d{3,7})\b/.test(texto);
+  const perguntaDeItem = /\b(quant[oa]s?|qual|saldo|cobertura|consumo|vendas|estoque|reposicao)\b/.test(texto);
+  const falaDeEstoque = /\b(pumps?|insumos?|materia(?:l|is)|frascos?|bisnagas?|tampas?|etiquetas?|embalagens?|componentes?|produtos? (?:semi)?acabados?)\b/.test(texto);
+  return (temCodigo && perguntaDeItem) || (falaDeEstoque && consumos.test(texto));
+}
+
+function mediaMensal(analise: StockAnalysis, itens: ReadonlyMap<string, StockItem>, fonte: string): string {
+  const { item, consumers, monthlyDemand, demandPartial } = analise;
+  const titulo = `*${item.description}* · ${item.code || item.erpCode}`;
+  if (item.kind === 'acabado') {
+    const vendas = monthlyDemand === null
+      ? 'A média mensal de vendas desse produto ainda não está informada.'
+      : `Média mensal de vendas: *${formatQty(monthlyDemand)} ${item.unit}/mês*.`;
+    return [titulo, vendas, fonte].join('\n');
+  }
+
+  const confirmados = consumers.filter((c) => c.monthlyDemand !== null)
+    .sort((a, b) => (b.monthlyDemand ?? 0) - (a.monthlyDemand ?? 0));
+  if (monthlyDemand === null || !confirmados.length) {
+    return [titulo, 'Ainda faltam composições vinculadas a produtos com média de vendas cadastrada para estimar o consumo mensal deste material.', fonte].join('\n');
+  }
+
+  const maiores = confirmados.slice(0, 3).flatMap((consumo) => {
+    const produto = itens.get(consumo.productId);
+    return produto && produto.monthlyAverage !== null ? [
+      `• ${produto.description}: ${formatQty(produto.monthlyAverage)} vendidos/mês × ${formatQty(consumo.quantity, 6)} por unidade = ${formatQty(consumo.monthlyDemand)} ${item.unit}/mês.`,
+    ] : [];
+  });
+
+  return [
+    titulo,
+    `Consumo mensal ${demandPartial ? 'estimado com os vínculos atuais' : 'estimado'}: *${formatQty(monthlyDemand)} ${item.unit}/mês*.`,
+    `Somei a média mensal de vendas de cada um dos ${formatQty(confirmados.length)} produtos com média disponível, multiplicada pela quantidade desse material na composição.`,
+    ...(maiores.length ? ['', 'Maiores contribuições:', ...maiores] : []),
+    ...(demandPartial ? ['', '*Estimativa parcial*: há composições sem vínculo ou com dados incompletos que podem alterar esse total.'] : []),
+    '',
+    fonte,
+  ].join('\n');
+}
 
 export function pedeOrientacaoEstoque(texto: string): boolean {
   return /\b(como (?:que )?(?:funciona|funcionam|uso|usar|leio|ler|comeco|comecar|interpretar|entender)|por onde (?:comeco|comecar)|para que serve|me explic[ae]|explique (?:como|(?:essa|a) (?:pagina|tela|aba)))\b/.test(texto);
@@ -130,7 +177,12 @@ export function consultaEstoque(data: StockData, pergunta: string, referencia?: 
     return [...listarKitsComFalta(analise.kits.values(), itensPorId, lote, saldoAConferir), '', fonte].join('\n');
   }
 
-  const porCodigo = analise.items.filter(({ item }) => contem(item.code) || contem(item.erpCode));
+  const codigosMencionados = new Set(Array.from(texto.matchAll(new RegExp(codigoAuxiliar, 'g')), ([codigo]) =>
+    normalizeCode(codigo.replace('-', '')),
+  ));
+  const exatos = analise.items.filter(({ item }) => contem(item.code) || contem(item.erpCode));
+  const porCodigo = exatos.length ? exatos
+    : analise.items.filter(({ item }) => codigosMencionados.has(normalizeCode(item.code).replace('-', '')));
   if (porCodigo.length > 1) {
     return ['Encontrei mais de um item com os códigos informados. Confirme qual deles você quer consultar pelo código ERP:',
       ...porCodigo.slice(0, 5).map(({ item }) => `• ${item.description} · ERP ${item.erpCode || 'indisponível'}`),
@@ -141,6 +193,7 @@ export function consultaEstoque(data: StockData, pergunta: string, referencia?: 
     .filter(({ item }) => [item.code, item.erpCode, item.description].some(contem))
     .sort((a, b) => b.item.description.length - a.item.description.length)[0];
   if (item) {
+    if (consumos.test(texto)) return mediaMensal(item, itensPorId, fonte);
     const cobertura = item.coverageDays == null ? 'sem dados para calcular' : formatCoverage(item.coverageDays);
     return [
       `*${item.item.description}* · ${item.item.code || item.item.erpCode}`,
@@ -160,6 +213,9 @@ export function consultaEstoque(data: StockData, pergunta: string, referencia?: 
       `Prazo de reposição: ${parametro.leadTimeDays == null ? 'a conferir' : `${parametro.leadTimeDays} dias`}. Estoque mínimo: ${formatQty(parametro.minimumStock)}.`,
       `Saldo indisponível no relatório de ${formatDate(data.referenceDate)}. A capacidade dos kits que usam esse item fica em aberto.`,
     ].join('\n');
+  }
+  if (consumos.test(texto) && pedeConsultaItemEstoque(texto)) {
+    return `Para consultar a média mensal, informe o código ERP, o código auxiliar ou o nome completo de um produto ou material do relatório.\n\n${fonte}`;
   }
   if (/\b(kits?|composicao|componentes|estruturas?)\b/.test(texto)) {
     const vinculados = data.kits.filter((k) => k.productId).length;
