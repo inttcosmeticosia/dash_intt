@@ -1,5 +1,5 @@
 import { ArrowRight, CircleHelp } from 'lucide-react';
-import { formatCoverage, formatDate, formatQty, STATUS } from '@/lib/estoque/calculos';
+import { formatCoverage, formatDate, formatQty, mediaDeVendas, STATUS } from '@/lib/estoque/calculos';
 import type { StockAnalysis, StockData, StockStatus } from '@/lib/estoque/types';
 import { Badge, buttonClass, Empty, EstoqueGrupo } from './EstoqueUI';
 
@@ -10,6 +10,7 @@ const meanings: Record<StockStatus, string> = {
   saudavel: 'O saldo está acima do nível de reposição e dentro da meta.',
   excesso: 'Há mais estoque do que a meta calculada para o item.',
   sem_consumo: 'A média de consumo cadastrada é zero.',
+  sem_reposicao: 'A equipe desativou a reposição deste item. O saldo continua registrado.',
 };
 
 export function EstoqueGuia({ tab }: { tab: 'resumo' | 'acabado' | 'insumo' }) {
@@ -20,7 +21,7 @@ export function EstoqueGuia({ tab }: { tab: 'resumo' | 'acabado' | 'insumo' }) {
     </summary>
     <div className="mt-4 space-y-4 text-sm leading-relaxed text-zinc-600">
       {tab === 'resumo' && <>
-        <p>Comece pelos itens prioritários. Abra um item para ver por que foi sinalizado. Em <strong>Estrutura e kits</strong>, informe quantos kits quer montar para ver os materiais que faltam.</p>
+        <p>Comece pelos itens prioritários. Abra um item para ver por que foi sinalizado. Em <strong>Planejamento de compras</strong>, confira os materiais, produtos vinculados e compras em andamento. Em <strong>Estrutura e kits</strong>, simule uma quantidade para ver os materiais que faltam.</p>
         <p>O gráfico <strong>Saúde do estoque</strong> conta cada item uma vez. O cartão <strong>Cadastros a revisar</strong> também inclui itens críticos que têm dados faltando.</p>
       </>}
       {tab === 'acabado' && <p>Produtos acabados são os itens prontos para venda. A duração do saldo é estimada pela média mensal de vendas.</p>}
@@ -91,6 +92,7 @@ export function EstoqueLista({ rows, referenceDate, onOpen }: StockListProps) {
           <p className="text-xs text-zinc-600">Saldo disponível</p>
           <p className="mt-1 text-sm font-semibold">{formatQty(item.stock, 4)} {item.unit}</p>
           <p className="mt-1 text-xs text-zinc-600">{formatCoverage(analysis.coverageDays)}{analysis.coverageDays !== null && ' de estoque'}{analysis.demandPartial && ' · cálculo parcial'}</p>
+          {item.incoming > 0 && <p className="mt-1 text-xs font-medium text-[#785519]">{formatQty(item.incoming, 4)} {item.unit} em processo</p>}
           {item.referenceDate && item.referenceDate !== referenceDate && <p className="mt-1 text-xs text-zinc-600">Saldo de {formatDate(item.referenceDate)}</p>}
         </div>
         <div className="min-w-0">
@@ -133,10 +135,10 @@ export function EstoqueDiagnostico({ analysis, data }: { analysis: StockAnalysis
     <details className="rounded-xl border border-zinc-200 p-4">
       <summary className="text-sm font-semibold">Ver como o cálculo foi feito</summary>
       <dl className="mt-3 space-y-3 text-xs leading-relaxed text-zinc-600">
-        <div><dt className="font-semibold">Consumo por mês</dt><dd>{formatAmount(monthlyDemand)}{demandPartial && ' (parcial)'} · {item.kind === 'acabado' ? 'Média mensal de vendas do relatório.' : 'Estimativa a partir dos produtos que usam este material.'}</dd></div>
+        <div><dt className="font-semibold">Consumo por mês</dt><dd>{formatAmount(monthlyDemand)}{demandPartial && ' (parcial)'} · {item.kind === 'acabado' ? (mediaDeVendas(data, item).source === 'historico' ? `Média dos últimos ${data.settings.salesMonths ?? 4} meses encerrados.` : mediaDeVendas(data, item).source === 'relatorio' ? 'Média de quatro meses do relatório.' : 'Histórico de vendas a conferir.') : 'Estimativa a partir dos produtos que usam este material.'}</dd></div>
         <div><dt className="font-semibold">Nível para começar a repor</dt><dd>{formatAmount(reorderPoint)} · Consumo durante o prazo de reposição e a antecedência extra, somado ao mínimo.</dd></div>
         <div><dt className="font-semibold">Meta de estoque</dt><dd>{formatAmount(targetStock)} · Nível de reposição mais o consumo para o período adicional configurado.</dd></div>
-        <div><dt className="font-semibold">Quanto falta para a meta</dt><dd>{suggestedQuantity === null ? 'Disponível após revisar os dados.' : formatAmount(suggestedQuantity)}{suggestedQuantity != null && ' · A situação do item indica a urgência.'}</dd></div>
+        <div><dt className="font-semibold">Quanto falta para a meta</dt><dd>{suggestedQuantity === null ? item.noReplenishment ? 'Reposição desativada.' : item.incoming > 0 || data.purchases?.some(p => p.itemId === item.id) ? 'Confira as compras em processo antes de emitir outro pedido.' : 'Disponível após revisar os dados.' : formatAmount(suggestedQuantity)}{suggestedQuantity != null && ' · A situação do item indica a urgência.'}</dd></div>
         {orderDate && <div><dt className="font-semibold">Previsão de atingir o nível de reposição</dt><dd>{formatDate(orderDate)} · Projeção feita a partir do saldo de {position}.</dd></div>}
       </dl>
       {data.settings.considerIncoming && <p className="mt-3 text-xs text-amber-800">A estimativa considera as entradas em processo sem data de chegada.</p>}

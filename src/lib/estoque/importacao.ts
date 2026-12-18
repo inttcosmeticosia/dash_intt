@@ -2,7 +2,7 @@ import { isValidDate, normalizeCode, normalizeText, validateStockData } from './
 import type { ImportPreview, ItemKind, StockData, StockItem, StockKit } from './types';
 
 type Cell = string | number | boolean | Date | null | undefined;
-export type ImportKind = 'auto' | 'acabado' | 'insumo' | 'kits' | 'parametros';
+export type ImportKind = 'auto' | 'acabado' | 'insumo' | 'kits' | 'parametros' | 'vendas' | 'vinculos' | 'pedidos' | 'caixas';
 export const MAX_FILE_BYTES = 15 * 1024 * 1024;
 const text = (v: Cell) => v == null ? '' : String(v).trim();
 const key = (v: Cell) => normalizeText(text(v)).replace(/[^a-z0-9]/g, '');
@@ -60,11 +60,87 @@ function positionItem(values: Cell[], kind: ItemKind, group: string, source: str
   const nums = [v[3], v[4], v[5].replace(/^Compra:\s*/i, ''), v[6], v[8]].map(parseNumber);
   if (nums.some((n) => n == null)) throw new Error(`Linha ${row}: saldo ou média inválidos para ${v[0]}.`);
   return {
+    ...existing,
     id: existing?.id ?? `${kind}:${erpCode}`, code: v[0], erpCode, description: v[1].slice(7).trim(), kind, group, unit: v[2],
     physical: nums[0]!, reserved: nums[1]!, incoming: nums[2]!, stock: nums[3]!, monthlyAverage: kind === 'acabado' ? nums[4]! : null,
     leadTimeDays: existing?.leadTimeDays ?? null, minimumStock: existing?.minimumStock ?? null, source, sourceRow: row,
     parameterSource: existing?.parameterSource,
   };
+}
+
+const modosPlanejamento: ImportKind[] = ['vendas', 'vinculos', 'pedidos', 'caixas'];
+
+function parsePlanejamento(rows: Cell[][], mode: ImportKind, name: string, data: StockData): ImportPreview {
+  const preview: ImportPreview = { name, mode, items: [], kits: [], warnings: [], errors: [] };
+  const columns = mode === 'vendas' ? ['produtoerp', 'mes', 'quantidadevendida']
+    : mode === 'vinculos' ? ['kiterp', 'produtoerp']
+    : mode === 'pedidos' ? ['identificacaopedido', 'itemerp', 'fornecedor', 'quantidadeaberta', 'previsaoentrega']
+    : ['produtoerp', 'materialerp', 'unidadesporcaixa'];
+  const header = rows.findIndex(row => columns.every(c => row.map(key).includes(c)));
+  if (header === -1) {
+    preview.errors.push('Colunas do planejamento não reconhecidas. Use o modelo desta importação.');
+    return preview;
+  }
+  const indexes = rows[header].map(key);
+  if (mode === 'pedidos') preview.purchases = [];
+  const sales = new Map<string, StockItem>();
+  const seen = new Set<string>();
+  const resolve = (erp: string, kind?: ItemKind) => {
+    const found = data.items.filter(i => i.erpCode === erp && (!kind || i.kind === kind));
+    return erp && found.length === 1 ? found[0] : undefined;
+  };
+  const iso = (value: Cell) => value instanceof Date ? value.toISOString().slice(0, 10) : text(value);
+  for (let index = header + 1; index < rows.length; index++) {
+    const row = rows[index];
+    if (!row.some(c => text(c))) continue;
+    const value = (c: string) => row[indexes.indexOf(c)];
+    const error = (msg: string) => preview.errors.push(`Linha ${index + 1}: ${msg}`);
+    if (mode === 'vendas') {
+      const product = resolve(text(value('produtoerp')), 'acabado');
+      const month = iso(value('mes')).match(/^\d{4}-(?:0[1-9]|1[0-2])(?:-01)?$/)?.[0]?.slice(0, 7);
+      const qty = parseNumber(value('quantidadevendida'));
+      if (!product || !month || qty == null || qty < 0) { error('produto, mês (AAAA-MM) ou quantidade inválidos.'); continue; }
+      const id = JSON.stringify([product.id, month]);
+      const item = sales.get(product.id) ?? { ...product, salesByMonth: { ...product.salesByMonth } };
+      if (seen.has(id) && item.salesByMonth![month] !== qty) { error('vendas conflitantes para o mesmo produto e mês.'); continue; }
+      seen.add(id); item.salesByMonth![month] = qty; sales.set(product.id, item);
+    } else if (mode === 'vinculos') {
+      const kit = data.kits.find(k => k.id === text(value('kiterp')));
+      const produto = resolve(text(value('produtoerp')), 'acabado');
+      if (!kit || !produto) { error('kit ou produto acabado não identificado por código ERP.'); continue; }
+      if (preview.kits.some(k => k.id === kit.id || k.productId === produto.id)) { error('mais de um vínculo para o kit ou produto.'); continue; }
+      preview.kits.push({ ...kit, productId: produto.id, productCode: produto.code, linkSource: 'vinculo_erp_confirmado' });
+    } else if (mode === 'pedidos') {
+      const item = resolve(text(value('itemerp')));
+      const id = text(value('identificacaopedido'));
+      const quantity = parseNumber(value('quantidadeaberta'));
+      const supplier = text(value('fornecedor'));
+      const expectedDate = iso(value('previsaoentrega')) || null;
+      const chave = JSON.stringify([id, item?.id]);
+      if (!item || !id || quantity == null || quantity <= 0 || (expectedDate && !isValidDate(expectedDate)) || seen.has(chave)) {
+        error('pedido, código ERP, quantidade aberta ou data inválidos/duplicados.'); continue;
+      }
+      seen.add(chave);
+      (preview.purchases ??= []).push({ id, itemId: item.id, quantity, supplier, expectedDate });
+    } else {
+      const produto = resolve(text(value('produtoerp')), 'acabado');
+      const material = resolve(text(value('materialerp')), 'insumo');
+      const unitsPerBox = parseNumber(value('unidadesporcaixa'));
+      const id = JSON.stringify([produto?.id, material?.id]);
+      if (!produto || !material || unitsPerBox == null || !Number.isInteger(unitsPerBox) || unitsPerBox < 1 || seen.has(id)) {
+        error('produto, caixa ou unidades por caixa inválidos/duplicados.'); continue;
+      }
+      seen.add(id);
+      (preview.cartons ??= []).push({ productId: produto.id, itemId: material.id, unitsPerBox });
+    }
+  }
+  preview.items = [...sales.values()];
+  if (!preview.items.length && !preview.kits.length && !preview.purchases && !preview.cartons?.length && !preview.errors.length) preview.errors.push('Nenhuma linha válida encontrada.');
+  if (mode === 'vinculos' && preview.kits.some(k => data.kits.some(old => old.id !== k.id && old.productId === k.productId))) {
+    preview.warnings.push('Os vínculos informados substituem a associação anterior de cada produto. As outras estruturas permanecem para conferência.');
+  }
+  if (mode === 'pedidos') preview.warnings.push('Envie a carteira completa de pedidos em aberto. A importação substitui os detalhes dos pedidos; os saldos e entradas do relatório continuam como estavam.');
+  return preview;
 }
 
 export function parseKitRows(rows: Cell[][]): StockKit[] {
@@ -157,6 +233,7 @@ function parseTable(rows: Cell[][], mode: ImportKind, source: string, data: Stoc
 }
 
 export function parseRows(rows: Cell[][], mode: ImportKind, name: string, data: StockData): ImportPreview {
+  if (modosPlanejamento.includes(mode)) return parsePlanejamento(rows, mode, name, data);
   const preview: ImportPreview = { name, mode, items: [], kits: [], warnings: [], errors: [] };
   if (mode === 'parametros') {
     parseTable(rows, mode, name, data, preview);
@@ -202,6 +279,12 @@ export async function readImportFile(file: File, mode: ImportKind, data: StockDa
   const { default: readExcelFile } = await import('read-excel-file/universal-single-thread');
   const sheets = await readExcelFile(await file.arrayBuffer());
   if (sheets.reduce((sum, s) => sum + s.data.length, 0) > 30000) throw new Error('A planilha excede o limite de 30 mil linhas.');
+  if (modosPlanejamento.includes(mode)) {
+    const resultados = sheets.map(sheet => parsePlanejamento(sheet.data, mode, file.name, data));
+    const validos = resultados.filter(p => p.items.length || p.kits.length || p.purchases || p.cartons?.length || !p.errors.some(e => e.startsWith('Colunas do planejamento')));
+    if (validos.length !== 1) throw new Error('Use uma única aba com o modelo de planejamento selecionado.');
+    return validos[0];
+  }
   const combined: ImportPreview = { name: file.name, items: [], kits: [], warnings: [], errors: [], mode: mode === 'parametros' ? mode : 'planilha' };
   // BANCO contém os saldos; depois, as abas de parâmetros complementam esses registros.
   const ordered = [...sheets].sort((a, b) => Number(key(b.sheet) === 'banco') - Number(key(a.sheet) === 'banco'));
@@ -256,6 +339,10 @@ export async function readImportFile(file: File, mode: ImportKind, data: StockDa
 export function applyImport(data: StockData, preview: ImportPreview, referenceDate: string): StockData {
   if (preview.errors.length) throw new Error('Corrija os erros antes de importar.');
   if (!isValidDate(referenceDate)) throw new Error('Informe uma data de posição válida.');
+  if (preview.mode === 'vendas' && preview.items.some(i => Object.keys(i.salesByMonth ?? {}).some(month => month >= referenceDate.slice(0, 7)))) {
+    throw new Error('Informe uma data de referência posterior aos meses de vendas importados.');
+  }
+  const planejamento = modosPlanejamento.includes(preview.mode as ImportKind);
   const seen = new Map<string, StockItem>();
   for (const item of preview.items) {
     if (seen.has(item.id) && JSON.stringify(seen.get(item.id)) !== JSON.stringify(item)) throw new Error(`Há valores conflitantes para ${item.code} no arquivo.`);
@@ -270,7 +357,7 @@ export function applyImport(data: StockData, preview: ImportPreview, referenceDa
       leadTimeDays: item.leadTimeDays ?? parameters?.leadTimeDays ?? null,
       minimumStock: item.minimumStock ?? parameters?.minimumStock ?? null,
       parameterSource: item.parameterSource ?? parameters?.parameterSource,
-      referenceDate: preview.mode === 'parametros' ? item.referenceDate ?? data.referenceDate : referenceDate,
+      referenceDate: preview.mode === 'parametros' || planejamento ? item.referenceDate ?? data.referenceDate : referenceDate,
     });
   }
   const kitMap = new Map(data.kits.map((k) => [k.id, k]));
@@ -287,7 +374,16 @@ export function applyImport(data: StockData, preview: ImportPreview, referenceDa
     } else if (!old && [...kitMap.values()].some((k) => k.id !== kit.id && k.productId === productId)) productId = null;
     kitMap.set(kit.id, { ...kit, productId, linkSource: productId ? kit.linkSource ?? old?.linkSource ?? 'codigo_auxiliar' : null });
   }
-  const next: StockData = { ...data, referenceDate: preview.mode === 'parametros' ? data.referenceDate : referenceDate, updatedAt: new Date().toISOString(), items: [...itemMap.values()], kits: [...kitMap.values()], sources: [{ name: preview.name, kind: preview.mode, rows: preview.items.length + preview.kits.length, referenceDate, importedAt: new Date().toISOString() }, ...data.sources].slice(0, 40) };
+  const caixas = new Map((data.cartons ?? []).map(c => [JSON.stringify([c.productId, c.itemId]), c]));
+  for (const caixa of preview.cartons ?? []) caixas.set(JSON.stringify([caixa.productId, caixa.itemId]), caixa);
+  const next: StockData = {
+    ...data, referenceDate: preview.mode === 'parametros' || planejamento ? data.referenceDate : referenceDate,
+    updatedAt: new Date().toISOString(), items: [...itemMap.values()], kits: [...kitMap.values()],
+    ...(preview.mode === 'vendas' ? { salesReferenceDate: referenceDate } : {}),
+    ...(preview.mode === 'pedidos' ? { purchases: preview.purchases ?? [] } : {}),
+    ...(preview.mode === 'caixas' ? { cartons: [...caixas.values()] } : {}),
+    sources: [{ name: preview.name, kind: preview.mode, rows: preview.items.length + preview.kits.length + (preview.purchases?.length ?? 0) + (preview.cartons?.length ?? 0), referenceDate, importedAt: new Date().toISOString() }, ...data.sources].slice(0, 40),
+  };
   if (!validateStockData(next)) throw new Error('O arquivo contém dados inválidos. A base anterior foi preservada.');
   return next;
 }

@@ -26,7 +26,7 @@ for source_name in ['kit de produtos.csv', 'produto semi acabado].csv']:
         content = raw.decode('utf-8-sig')
     except UnicodeDecodeError:
         content = raw.decode('cp1252')
-    (ROOT / (source_name + '.txt')).write_text(content, encoding='utf8')
+    (ROOT / (source_name + '.txt')).write_text(content, encoding='utf8', newline='')
 for source_name in ['produto estoque acabado.pdf', 'produto estoque semi acabado.pdf', 'relação de kit.pdf']:
     with pdfplumber.open(source_dir / source_name) as pdf:
         (ROOT / (source_name + '.txt')).write_text('\n\n'.join(page.extract_text(layout=False) or '' for page in pdf.pages), encoding='utf8')
@@ -85,20 +85,23 @@ for i, row in enumerate(csv.reader((ROOT / 'kit de produtos.csv.txt').open(encod
     if not vals: continue
     m = re.match(r'^KIT:\s*(\d+)\s*-\s*(.*?)\s*\(([^)]+)\)\s*$', vals[0])
     if m:
-        if pending: print('PENDENTE SEM AUX', pending)
+        if pending: raise ValueError(f'Componente sem código auxiliar: {pending}')
         current = dict(id=m[1], description=m[2].strip(), productCode=m[3].strip(), components=[], productId=None, linkSource=None)
         kits.append(current)
         pending = None
         continue
     if not current: continue
     if re.match(r'^\d{3}\.\d{3}$', vals[0]) and len(vals) >= 3:
+        if pending: raise ValueError(f'Componente sem código auxiliar: {pending}')
         # O exportador separa a linha de ID/descricao da linha com o codigo auxiliar.
         pending = dict(erpCode=vals[0].replace('.', ''), code='', description=vals[-2], quantity=number(vals[-1]), sourceRow=i+1)
         continue
-    if pending and vals and re.match(r'^[A-Z][A-Z0-9 ]*\d+$', vals[0]):
+    if pending and vals and re.fullmatch(r'[A-Z][A-Z0-9 _.-]*\d+[A-Z0-9 _.-]*', vals[0], re.I):
         pending['code'] = vals[0].strip()
-        if pending['quantity'] is not None and pending['quantity'] > 0: current['components'].append(pending)
+        if pending['quantity'] is None or pending['quantity'] <= 0: raise ValueError(f'Quantidade inválida: {pending}')
+        current['components'].append(pending)
         pending = None
+if pending: raise ValueError(f'Componente sem código auxiliar: {pending}')
 
 book = openpyxl.load_workbook(source_dir / 'PROJETO ANALISE ESTOQUE IA (1).xlsx', data_only=False)
 workbook_erp = {}

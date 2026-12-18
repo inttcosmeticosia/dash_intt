@@ -1,16 +1,17 @@
-import { AlertTriangle, ArrowRight, ClipboardList, GitBranch, Package, SlidersHorizontal } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ClipboardList, GitBranch, Package, ShoppingCart, SlidersHorizontal } from 'lucide-react';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { formatCoverage, formatQty, STATUS } from '@/lib/estoque/calculos';
 import type { ItemKind, StockAnalysis, StockData, StockStatus } from '@/lib/estoque/types';
 import { EstoqueGuia } from './EstoqueLeitura';
 import { Badge, buttonClass, Empty } from './EstoqueUI';
 
-export function EstoqueResumo({ data, items, onItem, onList, onKits, onSettings }: {
+export function EstoqueResumo({ data, items, onItem, onList, onKits, onCompras, onSettings }: {
   data: StockData;
   items: StockAnalysis[];
   onItem: (item: StockAnalysis) => void;
   onList: (kind: ItemKind, status: 'urgentes' | 'pendencias') => void;
   onKits: () => void;
+  onCompras: () => void;
   onSettings: () => void;
 }) {
   const estados = (Object.keys(STATUS) as StockStatus[]).map((id) => ({
@@ -32,6 +33,11 @@ export function EstoqueResumo({ data, items, onItem, onList, onKits, onSettings 
 
   return <div className="space-y-5">
     <EstoqueGuia tab="resumo" />
+
+    <button type="button" onClick={onCompras} className="surface flex w-full items-center gap-3 p-4 text-left hover:border-brand-300 sm:p-5">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#fff2d4] text-[#785519]"><ShoppingCart size={20} /></span>
+      <span className="flex-1"><span className="block font-semibold">Planejamento de compras</span><span className="mt-1 block text-xs text-zinc-600">Confira o consumo por material, compras em andamento e projeções de mínimo e máximo.</span></span><ArrowRight size={17} className="text-brand-800" />
+    </button>
 
     <div className="grid gap-3 sm:grid-cols-3">
       <div className="surface p-4 sm:p-5">
@@ -114,7 +120,7 @@ export function EstoqueResumo({ data, items, onItem, onList, onKits, onSettings 
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(280px,1fr)]">
       <section className="surface p-5">
         <h2 className="flex items-center gap-2 text-base font-semibold"><GitBranch size={17} className="text-brand-800" />Materiais usados por mais produtos</h2>
-        <p className="mt-1 text-xs leading-relaxed text-zinc-600">{formatQty(compartilhados.length)} materiais atendem a mais de um produto. Se um deles faltar, pode comprometer várias produções.</p>
+        <p className="mt-1 text-xs leading-relaxed text-zinc-600">{formatQty(compartilhados.length)} materiais atendem a mais de um produto com vínculo identificado. Em Planejamento de compras, confira também as estruturas sem vínculo.</p>
         <ul className="mt-4 space-y-1">
           {compartilhados.slice(0, 5).map((a) => <li key={a.item.id}>
             <button type="button" className="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-zinc-50" onClick={() => onItem(a)}>
@@ -122,7 +128,7 @@ export function EstoqueResumo({ data, items, onItem, onList, onKits, onSettings 
                 <span className="block truncate text-xs font-medium">{a.item.description}</span>
                 <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-zinc-100" aria-hidden="true"><span className="block h-full rounded-full bg-brand-800" style={{ width: `${a.consumers.length / compartilhados[0].consumers.length * 100}%` }} /></span>
               </span>
-              <span className="shrink-0 text-xs text-zinc-600">{a.consumers.length} produtos</span>
+              <span className="shrink-0 text-xs text-zinc-600">{a.consumers.length} vinculados</span>
             </button>
           </li>)}
         </ul>

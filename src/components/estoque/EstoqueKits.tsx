@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { AlertTriangle, ArrowRight, Boxes, Check, CircleHelp, Plus, Search } from 'lucide-react';
 import { formatDate, formatQty, normalizeText, planKit } from '@/lib/estoque/calculos';
+import { correspondeBuscaEstoque } from '@/lib/estoque/busca';
 import type { KitAnalysis, StockItem, StockKit } from '@/lib/estoque/types';
 import { buttonClass, Empty, EstoqueGrupo, inputClass, Modal, primaryClass } from './EstoqueUI';
 
@@ -24,10 +25,11 @@ function quantity(value: number, unit: string) {
   return `${value > 0 && value < 0.000001 ? '< 0,000001' : formatQty(value, 6)} ${unit}`;
 }
 
-export function EstoqueKits({ kits, items, referenceDate, onEdit }: {
+export function EstoqueKits({ kits, items, referenceDate, initialKitId, onEdit }: {
   kits: ReadonlyMap<string, KitAnalysis>;
   items: ReadonlyMap<string, StockItem>;
   referenceDate: string;
+  initialKitId?: string | null;
   onEdit: (kit?: StockKit) => void;
 }) {
   const [lot, setLot] = useState(1);
@@ -35,7 +37,7 @@ export function EstoqueKits({ kits, items, referenceDate, onEdit }: {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('todos');
   const [categoryFilter, setCategoryFilter] = useState('todos');
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(initialKitId ?? null);
 
   const rows = useMemo(() => [...kits.values()].map((analysis) => {
     const { kit } = analysis;
@@ -57,9 +59,9 @@ export function EstoqueKits({ kits, items, referenceDate, onEdit }: {
     if (categoryFilter === 'unlinked' && product) return false;
     if (categoryFilter.startsWith('cat:') && category !== categoryFilter.slice(4)) return false;
     const identity = [kit.description, kit.id, kit.productCode, product?.description, product?.code, product?.erpCode];
-    if (identity.some((value) => value && normalizeText(value).includes(search))) return true;
-    return kit.components.some((part) => normalizeText(`${part.description} ${part.code} ${part.erpCode}`).includes(search))
-      || materials.some(({ item }) => normalizeText(`${item.description} ${item.code} ${item.erpCode}`).includes(search));
+    if (correspondeBuscaEstoque(search, ...identity)) return true;
+    return kit.components.some((part) => correspondeBuscaEstoque(search, part.description, part.code, part.erpCode))
+      || materials.some(({ item }) => correspondeBuscaEstoque(search, item.description, item.code, item.erpCode));
   });
   const hasShortage = (row: typeof rows[number]) => row.shortages.length > 0;
   const hasIssue = (row: typeof rows[number]) => row.analysis.capacity === null;

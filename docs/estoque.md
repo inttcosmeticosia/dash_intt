@@ -8,6 +8,8 @@ Nova seção **Operações → Estoque e reposição**, em `/dashboard/estoque`,
 - Produtos acabados e insumos/semiacabados com pesquisa, grupo, situação, paginação e CSV.
 - Cadastro e edição de saldos, média mensal, prazo de reposição, segurança e data do saldo.
 - Composições com subkits, vínculo a produtos, edição dos materiais e capacidade teórica.
+- Planejamento de compras por código ou nome do material, consumo mensal discriminado por produto, entradas em processo, mínimos e máximos calculados e exportação das pendências de cadastro.
+- Busca global por nome, código auxiliar ou ERP, com escolha explícita de candidatos quando o nome é ambíguo.
 - Prévia e confirmação de CSV/XLSX, modelo CSV e histórico de fontes.
 - Antecedência e cobertura máxima configuráveis; entradas em processo opcionais para simulação.
 - Backup JSON e restauração validada, com confirmação antes de substituir a base.
@@ -27,7 +29,7 @@ Arquivos enviados pelo usuário; posição de 10/12/2026:
 
 O CSV de insumos, emitido às 18:43, tem precedência sobre seu PDF das 18:09. O BANCO do XLSX contém uma posição anterior, portanto não substitui os saldos mais recentes na carga inicial. Uma nova importação de XLSX atualiza saldos e exige que o usuário confira a data; a opção **Parâmetros de reposição** preserva os saldos e suas datas.
 
-Foram vinculadas 99 estruturas sem conflito. As outras 468 ficam disponíveis para revisão. Vínculos iniciais usam código auxiliar único, composição explícita da planilha, ID ERP ou nome completo normalizado único, nessa ordem. Mais de um candidato exige revisão; não se usam aproximações por trecho do nome. Uma nova composição vinculada substitui o vínculo anterior do produto, preservando a composição antiga.
+Foram associadas 99 estruturas: quatro pelo vínculo com a planilha e 95 por nome completo normalizado único. As associações por nome exigem confirmação pelo ERP e deixam a análise parcial. As outras 468 ficam disponíveis para revisão. Vínculos iniciais usam código auxiliar único, composição explícita da planilha, ID ERP ou nome completo normalizado único, nessa ordem. Mais de um candidato exige revisão. Uma nova composição vinculada substitui o vínculo anterior do produto, preservando a composição antiga.
 
 O ID ERP é a identidade principal. Códigos auxiliares parecidos podem representar registros distintos. A normalização de espaços só resolve um componente quando há um único candidato; um ERP explícito ausente nunca cai em outro material pelo auxiliar.
 
@@ -41,6 +43,10 @@ Entradas negativas são preservadas para rastreabilidade e sinalizadas como pend
 - Máximo = ponto de pedido + consumo diário × cobertura adicional.
 - Quantidade para atingir o máximo = máximo − saldo considerado, limitada a zero e arredondada para cima. Em unidades inteiras, não recomenda frações; para peso/volume, usa três casas decimais.
 - Data de pedido = data do saldo + dias até atingir o ponto de pedido. É uma projeção da posição importada, não uma leitura de estoque em tempo real.
+
+Em **Planejamento de compras**, o mínimo proposto é o consumo durante o prazo de reposição com a folga. O máximo acrescenta a cobertura adicional. Ambos são arredondados para cima na unidade do material. A projeção usa o saldo real. Entradas em processo aparecem separadamente, e a quantidade sugerida fica bloqueada enquanto houver pedidos em aberto ou consumo parcial.
+
+As importações complementares de vínculos, vendas mensais, pedidos em aberto e unidades por caixa preservam os saldos e a data da posição. A exportação de pendências identifica os códigos sem saldo, os vínculos sem confirmação, os prazos ausentes e as entradas em processo sem detalhes.
 
 Antecedência inicial zero e cobertura adicional de 60 dias reproduzem as fórmulas da planilha. A margem adicional citada na reunião não teve um valor aprovado e permanece configurável. O estoque disponível já é líquido das reservas; elas não são descontadas novamente. Entradas não são incluídas por padrão, pois não há datas de chegada.
 

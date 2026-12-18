@@ -2,7 +2,7 @@
 
 import { areasAssistente, estoqueStorageKey, isRotaAssistente, type RotaAssistente } from '@/lib/agente-plataforma';
 import { formatDate, formatQty, normalizeText, validateStockData } from '@/lib/estoque/calculos';
-import { consultaEstoque, continuaSimulacaoKit, pedeConsultaItemEstoque, pedeOrientacaoEstoque } from '@/lib/estoque/consulta-assistente';
+import { consultaEstoque, continuaSimulacaoKit, pedeConsultaItemEstoque } from '@/lib/estoque/consulta-assistente';
 import { pedeCriacaoKit, responderCriacaoKit } from '@/lib/estoque/rascunho-kit';
 import { enviarMensagemAgente, enviarMidiaAgente, type AgenteResponse } from '@/services/agente';
 import {
@@ -119,18 +119,10 @@ export async function consultarAssistente(
   if (!acoes && orientar && rota !== estoque) {
     return resposta(areasAssistente[rota].ajuda, rota);
   }
-  const orientarEstoque = pedeOrientacaoEstoque(texto);
-  const temaEstoque = /\b(estoque|saldo|kits?|reposicao|repor|insumos?|semiacabados?|cadastros?|lote|cobertura|criticos?|pendentes|regras)\b/.test(texto);
-  if (!acoes && rota === estoque && (consultaItem || temaEstoque || orientarEstoque || seguindoKit)) {
-    const precisaInterpretar = !consultaItem && !orientarEstoque && /\b(analise|compare|interprete|recomende|monte um plano|explique)\b/.test(texto);
+  if (!acoes && rota === estoque) {
     const data = estoqueSalvo(userId);
     const dados = data ? resposta(consultaEstoque(data, mensagem, referencia), estoque)
       : await enviarMensagemAgente(mensagem, conversationId, { rota, periodo, consultaEstoque: true, referencia });
-    const resumo = dados.messages[0];
-    if (precisaInterpretar && resumo?.kind === 'text') {
-      const resultado = await enviarMensagemAgente(mensagem, conversationId, { rota, periodo, somenteConsulta: flutuante, referencia: resumo.text });
-      return { ...resultado, metadata: { ...resultado.metadata, rota } };
-    }
     return { ...dados, metadata: { rota } };
   }
   if (!acoes && pergunta && !/\b(cliente especifico|telefone|numero do cliente|ranking|quem foi|por que|ontem|hoje|ultim[oa]s?|semana passada|mes passado)\b|\d{2}\/\d{2}/.test(texto)) {

@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { estoqueVazio, lerCargaInicial } from '../src/lib/estoque/carga-servidor';
-import { analyzeKits, analyzeStock, isValidDate, planKit, resolveComponent, validateStockData } from '../src/lib/estoque/calculos';
-import { applyImport, parseCsv, parseNumber, parseRows } from '../src/lib/estoque/importacao';
+import { analyzeKits, analyzeStock, isValidDate, mediaDeVendas, planKit, resolveComponent, validateStockData } from '../src/lib/estoque/calculos';
+import { planoDeCompras } from '../src/lib/estoque/planejamento';
+import { correspondeBuscaEstoque } from '../src/lib/estoque/busca';
+import { pendenciasEstoque } from '../src/lib/estoque/pendencias';
+import { aplicarCorrecoesIniciais } from '../src/lib/estoque/correcoes';
+import { applyImport, parseCsv, parseNumber, parseRows, parseKitRows } from '../src/lib/estoque/importacao';
 import { consultaEstoque, pedeConsultaItemEstoque } from '../src/lib/estoque/consulta-assistente';
 import { isRascunhoKit, pedeCriacaoKit, rascunharKit } from '../src/lib/estoque/rascunho-kit';
 import type { StockData, StockItem, StockKit } from '../src/lib/estoque/types';
@@ -10,6 +14,151 @@ import type { StockData, StockItem, StockKit } from '../src/lib/estoque/types';
 function item(id: string, changes: Partial<StockItem> = {}): StockItem { return { id, code: id, erpCode: id, description: id, kind: 'acabado', group: 'Teste', unit: 'UN', stock: 100, physical: 100, reserved: 0, incoming: 0, monthlyAverage: 30, leadTimeDays: 30, minimumStock: 10, source: 'teste', ...changes }; }
 function data(items: StockItem[], kits: StockKit[] = []): StockData { return { schemaVersion: 1, items, kits, referenceDate: '2026-12-10', updatedAt: '2026-12-14', settings: { safetyDays: 0, targetDays: 60, considerIncoming: false }, sources: [] }; }
 function kit(id: string, productId: string | null, parts: [string, number][]): StockKit { return { id, description: id, productId, linkSource: productId ? 'manual' : null, components: parts.map(([code, quantity]) => ({ code, erpCode: code, description: code, quantity })) }; }
+
+test('buscas de estoque aceitam nome parcial, acento, espaços no auxiliar e pontos no ERP', () => {
+  assert.ok(correspondeBuscaEstoque('pump branco', 'CONJUNTO PUMP 15 ML BRANCO', 'PM0001'));
+  assert.ok(correspondeBuscaEstoque('pm 0001', 'PM0001'));
+  assert.ok(correspondeBuscaEstoque('990.001', '990001'));
+  assert.ok(correspondeBuscaEstoque('EX0229-1', 'EX0229-1'));
+  assert.ok(correspondeBuscaEstoque('menta etiqueta', 'ETIQUETA AROMA DE MÊNTA'));
+  assert.equal(correspondeBuscaEstoque('pump vermelho', 'CONJUNTO PUMP BRANCO'), false);
+});
+
+test('o assistente confirma ambiguidades e mantém o mesmo resultado para nome completo ou código', () => {
+  const estoque = data([
+    item('P1', { monthlyAverage: 600 }),
+    item('PM0001', { erpCode: '990001', kind: 'insumo', description: 'PUMP TESTE 15 ML BRANCO', stock: 100 }),
+    item('PM0021', { erpCode: '990002', kind: 'insumo', description: 'PUMP TESTE COM PESCANTE BRANCO', stock: 999 }),
+  ], [kit('K1', 'P1', [['990001', 2]])]);
+  for (const q of ['Qual o consumo mensal de PM0001?', 'Qual o consumo mensal de PM 0001?', 'Qual o consumo mensal do ERP 990.001?', 'Quanto consumo por mês do pump teste 15 ml branco?']) {
+    assert.match(consultaEstoque(estoque, q), /1\.200 UN\/mês/);
+  }
+  const ambigua = consultaEstoque(estoque, 'Quanto eu consumo de pump branco?');
+  assert.match(ambigua, /mais de um item/);
+  assert.match(ambigua, /990001/);
+  assert.match(ambigua, /990002/);
+  assert.doesNotMatch(ambigua, /1\.200 UN\/mês/);
+  assert.match(consultaEstoque(estoque, 'Qual o consumo de PM9999 pump teste 15 ml branco?'), /Não encontrei o código/);
+  assert.match(consultaEstoque(estoque, 'PUMP TESTE 15 ML BRANCO'), /Saldo disponível: 100/);
+});
+
+test('vínculos inferidos por nome são sinalizados e bloqueiam uma sugestão automática', () => {
+  const estoque = data([item('P1', { monthlyAverage: 300 }), item('PM0001', { kind: 'insumo', stock: 1 })],
+    [{ ...kit('K1', 'P1', [['PM0001', 1]]), linkSource: 'nome_exato_normalizado' }]);
+  const [p] = planoDeCompras(estoque);
+  assert.equal(p.analise.monthlyDemand, 300);
+  assert.equal(p.analise.demandPartial, true);
+  assert.equal(p.vinculosPorNome.length, 1);
+  assert.equal(p.consumoPorNome, 300);
+  assert.equal(p.qtd, null);
+  assert.match(consultaEstoque(estoque, 'consumo mensal PM0001'), /inferidos por nome/);
+});
+
+test('importação preserva código de componente com sufixo e a IA distingue referência de saldo ausente', () => {
+  const rows = [['KIT: 990010 - KIT EXEMPLO (9900)'], ['990.011', 'EX 02', 'DISPLAY EXEMPLO', '1'], ['EX0229-1']];
+  const kits = parseKitRows(rows);
+  assert.equal(kits[0].components[0].code, 'EX0229-1');
+  const estoque = data([], kits);
+  assert.equal(analyzeKits(estoque).get('990010')?.capacity, null);
+  assert.match(consultaEstoque(estoque, 'Qual o saldo de EX0229-1?'), /saldo indisponível/);
+  assert.equal(pendenciasEstoque(estoque).semSaldo.length, 1);
+});
+
+test('correção de composição da fonte preserva alterações manuais e não duplica componentes', () => {
+  const oldKit = kit('K1', null, [['PM0001', 1]]);
+  const antigo = data([item('PM0001', { kind: 'insumo' })], [oldKit]);
+  const initial = data(antigo.items, [kit('K1', null, [['PM0001', 1], ['PM0002', 1]])]);
+  initial.initialKitCorrections = [{ kitId: oldKit.id, before: oldKit.components }];
+  const corrigido = aplicarCorrecoesIniciais(antigo, initial);
+  assert.equal(corrigido.kits[0].components.length, 2);
+  assert.equal(aplicarCorrecoesIniciais(corrigido, initial), corrigido);
+  const manual = data(antigo.items, [kit('K1', null, [['PM0001', 3]])]);
+  assert.equal(aplicarCorrecoesIniciais(manual, initial), manual);
+});
+
+test('relatório de pendências identifica apenas dados ausentes ou que precisam de confirmação', () => {
+  const estoque = data([item('P1', { leadTimeDays: null }), item('PM0001', { kind: 'insumo', incoming: 5 })],
+    [kit('K1', 'P1', [['PM0001', 1]]), kit('K2', null, [['PM0002', 1]]), kit('K3', null, [['PM0002', 2]])]);
+  const pendencias = pendenciasEstoque(estoque);
+  assert.equal(pendencias.semSaldo.length, 1);
+  assert.deepEqual(pendencias.semSaldo[0].kits, ['K2', 'K3']);
+  assert.equal(pendencias.vinculos.length, 2);
+  assert.equal(pendencias.prazos.length, 1);
+  assert.equal(pendencias.semDetalhePedido.length, 1);
+  assert.match(consultaEstoque(estoque, 'Quais arquivos faltam para o estoque?'), /média de quatro meses já está/);
+});
+
+test('planejamento soma consumo confirmado, mostra estruturas pendentes e acompanha entrada em processo', () => {
+  const estoque = data([item('P1', { monthlyAverage: 3000 }), item('PM0001', { kind: 'insumo', stock: 900, incoming: 5000, leadTimeDays: 20 })],
+    [kit('K1', 'P1', [['PM0001', 2]]), kit('K2', null, [['PM0001', 1]])]);
+  const [p] = planoDeCompras(estoque);
+  assert.equal(p.analise.monthlyDemand, 6000);
+  assert.equal(p.estruturas.length, 2);
+  assert.equal(p.semVinculo.length, 1);
+  assert.equal(p.minimo, 4000);
+  assert.equal(p.maximo, 16000);
+  assert.equal(p.cobertura, 4.5);
+  assert.equal(p.qtd, null);
+  assert.match(p.acao, /Cobrar entrega/);
+  assert.match(consultaEstoque(estoque, 'Devo comprar o PM0001?'), /5\.000 UN/);
+  assert.match(consultaEstoque(estoque, 'Quais estruturas usam o código PM0001?'), /K2/);
+});
+
+test('histórico mensal recalcula a média sem sobrescrever os saldos e distingue zero de ausência', () => {
+  const estoque = data([item('P1', { monthlyAverage: 400, stock: 100 })]);
+  const preview = parseRows(parseCsv('Produto ERP;Mês;Quantidade vendida\nP1;2026-10;0\nP1;2026-11;200'), 'vendas', 'vendas.csv', estoque);
+  assert.deepEqual(preview.errors, []);
+  const next = applyImport(estoque, preview, '2026-12-17');
+  assert.equal(next.referenceDate, estoque.referenceDate);
+  assert.equal(next.items[0].stock, 100);
+  next.settings.salesMonths = 2;
+  assert.equal(mediaDeVendas(next, next.items[0]).value, 100);
+  next.settings.salesMonths = 3;
+  assert.equal(mediaDeVendas(next, next.items[0]).value, null);
+});
+
+test('regras de caixas por produto e saída de linha preservam saldo e evitam consumo duplicado', () => {
+  const estoque = data([item('P1', { monthlyAverage: 720 }), item('P2', { monthlyAverage: 720, noReplenishment: true }),
+    item('CX0001', { kind: 'insumo' })], [kit('K2', 'P2', [['CX0001', 1]])]);
+  const preview = parseRows(parseCsv('Produto ERP;Material ERP;Unidades por caixa\nP1;CX0001;72\nP2;CX0001;72'), 'caixas', 'caixas.csv', estoque);
+  assert.deepEqual(preview.errors, []);
+  const next = applyImport(estoque, preview, '2026-12-17');
+  assert.equal(analyzeStock(next).items[1].status, 'sem_reposicao');
+  assert.equal(analyzeStock(next).items[2].monthlyDemand, 10);
+  next.kits.push(kit('K1', 'P1', [['CX0001', 1]]));
+  assert.equal(analyzeStock(next).items[2].monthlyDemand, 720);
+  assert.equal(analyzeStock(next).items[2].demandPartial, true);
+});
+
+test('carteira de pedidos aceita materiais distintos no mesmo pedido sem duplicar a entrada do relatório', () => {
+  const estoque = data([item('P1', { monthlyAverage: 900 }), item('PM0001', { kind: 'insumo', stock: 100, incoming: 1000 }), item('PM0002', { kind: 'insumo' })],
+    [kit('K1', 'P1', [['PM0001', 1], ['PM0002', 1]])]);
+  const cabecalho = 'Identificação pedido;Item ERP;Fornecedor;Quantidade aberta;Previsão entrega';
+  const preview = parseRows(parseCsv(cabecalho + '\nPC1;PM0001;Teste;1000;2026-12-20\nPC1;PM0002;Teste;500;2026-12-20'), 'pedidos', 'pedidos.csv', estoque);
+  assert.deepEqual(preview.errors, []);
+  const next = applyImport(estoque, preview, '2026-12-17');
+  const [p] = planoDeCompras(next);
+  assert.equal(p.entrada, 1000);
+  assert.equal(p.totalPedidos, 1000);
+  assert.equal(p.conferirPedidos, false);
+  assert.equal(p.analise.suggestedQuantity, null);
+  assert.equal(p.qtd, null);
+  const semPedidos = applyImport(next, parseRows(parseCsv(cabecalho), 'pedidos', 'pedidos.csv', next), '2026-12-17');
+  assert.deepEqual(semPedidos.purchases, []);
+  assert.equal(semPedidos.items[1].incoming, 1000);
+});
+
+test('importação de vínculo usa ERP confirmado e rejeita duas estruturas para o mesmo produto', () => {
+  const estoque = data([item('P1'), item('PM0001', { kind: 'insumo' })],
+    [kit('K1', null, [['PM0001', 1]]), kit('K2', null, [['PM0001', 2]])]);
+  const cabecalho = 'Kit ERP;Produto ERP';
+  const preview = parseRows(parseCsv(cabecalho + '\nK1;P1'), 'vinculos', 'vinculos.csv', estoque);
+  const next = applyImport(estoque, preview, '2026-12-17');
+  assert.equal(next.kits[0].productId, 'P1');
+  assert.equal(next.kits[1].productId, null);
+  assert.equal(planoDeCompras(next)[0].analise.monthlyDemand, 30);
+  assert.ok(parseRows(parseCsv(cabecalho + '\nK1;P1\nK2;P1'), 'vinculos', 'vinculos.csv', estoque).errors.length);
+});
 
 test('o chat reconhece o código do pump e responde o consumo mensal derivado das vendas', () => {
   const estoque = data([

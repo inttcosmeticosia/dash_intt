@@ -31,7 +31,7 @@ export const areasAssistente = {
   },
   '/dashboard/estoque': {
     nome: 'Estoque e reposição',
-    ajuda: 'Mostra o saldo de produtos e insumos, prioridades de reposição, componentes de kits e data do relatório de estoque.',
+    ajuda: 'Mostra saldos, componentes de kits e planejamento de compras por material, com consumo mensal, entradas em processo e parâmetros de reposição.',
     sugestao: 'O que precisa de atenção no estoque?',
   },
   '/dashboard/prompt-cris': {
